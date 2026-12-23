@@ -1,16 +1,17 @@
 @echo off
 REM Self-contained Release publish for Windows (includes the .NET runtime).
-REM   publish-win.bat              → single-file exe for this PC's arch
-REM   publish-win.bat win-x64      → Intel/AMD 64-bit (most Windows PCs)
-REM   publish-win.bat win-arm64    → ARM 64-bit (Snapdragon / Copilot+ PCs)
-REM   publish-win.bat --folder     → exploded folder (runtime files beside the exe)
+REM   publish-win.bat              -> single-file exe for this PC's arch
+REM   publish-win.bat win-x64      -> Intel/AMD 64-bit (most Windows PCs)
+REM   publish-win.bat win-arm64    -> ARM 64-bit (Snapdragon / Copilot+ PCs)
+REM   publish-win.bat --folder     -> exploded folder (runtime files beside the exe)
 REM
-REM Output exe: "Your Journey Editor v{appVersion}.exe"
+REM Output exe: bin\Release\Your Journey Editor v{appVersion}.exe  (ARM64 builds add " ARM64")
+REM With --folder the output is bin\Release\win-x64\publish\ (or win-arm64) instead.
 REM Version is read from Utils.appVersion in JiME/Common/Common.cs (same as Mac).
 setlocal EnableExtensions
 set "ROOT=%~dp0"
-set "PROJECT=%ROOT%src\JiMEditor.Avalonia\JiMEditor.Avalonia.csproj"
-set "COMMON_CS=%ROOT%src\JiMEditor.Avalonia\JiME\Common\Common.cs"
+set "PROJECT=%ROOT%src\JiMEditor\JiMEditor.csproj"
+set "COMMON_CS=%ROOT%src\JiMEditor\JiME\Common\Common.cs"
 set "APP_BASE_NAME=Your Journey Editor"
 set "EXEC_NAME=JiMEditor.Avalonia.exe"
 set "RID=win-x64"
@@ -36,8 +37,8 @@ echo   win-x64      Intel/AMD 64-bit (most Windows PCs)
 echo   win-arm64    ARM 64-bit (Snapdragon / Copilot+ PCs)
 echo   --folder     exploded layout (many runtime files beside the exe)
 echo.
-echo Output: src\JiMEditor.Avalonia\bin\Release\net9.0\^<rid^>\publish\
-echo         Your Journey Editor v{appVersion}.exe
+echo Output: bin\Release\Your Journey Editor v{appVersion}.exe  ^(ARM64 builds add " ARM64"^)
+echo         With --folder: bin\Release\^<rid^>\publish\
 exit /b 0
 
 :publish
@@ -45,7 +46,13 @@ call :read_app_version
 if errorlevel 1 exit /b 1
 set "FRIENDLY=%APP_BASE_NAME% v%APP_VERSION%.exe"
 
-set "OUT=%ROOT%src\JiMEditor.Avalonia\bin\Release\net9.0\%RID%\publish"
+if "%RID%"=="win-arm64" set "FRIENDLY=%APP_BASE_NAME% v%APP_VERSION% ARM64.exe"
+
+REM Single-file builds publish to a staging folder, then only the exe is kept.
+set "BIN=%ROOT%bin\Release"
+if not exist "%BIN%" mkdir "%BIN%"
+set "OUT=%BIN%\%RID%\publish"
+if "%SINGLEFILE%"=="1" set "OUT=%BIN%\.staging-%RID%"
 if exist "%OUT%" (
 	echo Cleaning previous publish folder: %OUT%
 	rmdir /s /q "%OUT%"
@@ -53,13 +60,13 @@ if exist "%OUT%" (
 
 if "%SINGLEFILE%"=="1" goto publish_single
 echo Publishing configuration: Release  RID: %RID%  (self-contained folder)
-dotnet publish "%PROJECT%" -c Release -r "%RID%" --self-contained true -p:UseAppHost=true -p:DebugType=None -p:DebugSymbols=false
+dotnet publish "%PROJECT%" -c Release -r "%RID%" --self-contained true -o "%OUT%" -p:UseAppHost=true -p:DebugType=None -p:DebugSymbols=false
 if errorlevel 1 exit /b %ERRORLEVEL%
 goto rename_exe
 
 :publish_single
 echo Publishing configuration: Release  RID: %RID%  (self-contained single-file)
-dotnet publish "%PROJECT%" -c Release -r "%RID%" --self-contained true -p:UseAppHost=true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false
+dotnet publish "%PROJECT%" -c Release -r "%RID%" --self-contained true -o "%OUT%" -p:UseAppHost=true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false
 if errorlevel 1 exit /b %ERRORLEVEL%
 
 :rename_exe
@@ -67,9 +74,15 @@ if not exist "%OUT%\%EXEC_NAME%" (
 	echo Published exe not found: %OUT%\%EXEC_NAME% 1>&2
 	exit /b 1
 )
-move /y "%OUT%\%EXEC_NAME%" "%OUT%\%FRIENDLY%" >nul
-if errorlevel 1 exit /b %ERRORLEVEL%
-echo Published: %OUT%\%FRIENDLY%
+set "DEST=%OUT%"
+if "%SINGLEFILE%"=="1" set "DEST=%BIN%"
+move /y "%OUT%\%EXEC_NAME%" "%DEST%\%FRIENDLY%" >nul
+if errorlevel 1 (
+	echo Could not write %DEST%\%FRIENDLY% - close the editor if it is running. 1>&2
+	exit /b 1
+)
+if "%SINGLEFILE%"=="1" rmdir /s /q "%OUT%"
+echo Published: %DEST%\%FRIENDLY%
 exit /b 0
 
 :read_app_version

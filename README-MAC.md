@@ -9,14 +9,7 @@ Mac MVP code steps 1–7 are done (`net9.0`, no WPF). You can **build and cross-
 ## Prerequisites
 
 1. **.NET 9 SDK** — this repo targets `net9.0`. Older SDKs fail with `NETSDK1045` until 9.x is installed.
-2. Clone this repo **and** sibling [JiMEditor](../JiMEditor) side by side (tile/token assets are linked from `../JiMEditor/Assets`):
-
-```
-parent/
-  JiMEditor/
-  JiMEditor-Avalonia/   ← this repo
-```
-
+2. Clone this repo. Tile and token images are included in `src/JiMEditor/Assets`.
 3. VS Code / Cursor: **C# Dev Kit** (or **C#**) extension.
 4. Apple Silicon vs Intel: RID `osx-arm64` (M1/M2/M3/…) or `osx-x64` (Intel).
 
@@ -53,8 +46,8 @@ From the repo root:
 Equivalent:
 
 ```bash
-dotnet build JiMEditor-Avalonia.sln -c Debug
-dotnet build JiMEditor-Avalonia.sln -c Release
+dotnet build JiMEditor.sln -c Debug
+dotnet build JiMEditor.sln -c Release
 ```
 
 Or in VS Code / Cursor: **Terminal → Run Build Task…** → `build-avalonia`.
@@ -100,15 +93,15 @@ Windows PowerShell (publish only; see `publish-mac.ps1` — bundling is via `bun
 
 | RID | Folder | Packaged `.app` name |
 |-----|--------|----------------------|
-| `osx-arm64` (default) | `…/osx-arm64/publish/` | `Your Journey Editor v0.50 Apple Silicon.app` + `YourJourneyEditor-v0.50-mac-arm64.zip` |
-| `osx-x64` | `…/osx-x64/publish/` | `Your Journey Editor v0.50 Intel.app` + `YourJourneyEditor-v0.50-mac-x64.zip` |
+| `osx-arm64` (default) | `…/osx-arm64/publish/` | `Your Journey Editor v0.51 Apple Silicon.app` + `YourJourneyEditor-v0.51-mac-arm64.zip` |
+| `osx-x64` | `…/osx-x64/publish/` | `Your Journey Editor v0.51 Intel.app` + `YourJourneyEditor-v0.51-mac-x64.zip` |
 
-Version comes from `Utils.appVersion` in `src/JiMEditor.Avalonia/JiME/Common/Common.cs` (e.g. `"0.50"` → `v0.50`). Arch labels follow common Mac naming: **Apple Silicon** (arm64) and **Intel** (x64).
+Version comes from `Utils.appVersion` in `src/JiMEditor/JiME/Common/Common.cs` (e.g. `"0.51"` → `v0.51`). Arch labels follow common Mac naming: **Apple Silicon** (arm64) and **Intel** (x64).
 
 Run from Terminal (keep the whole folder together):
 
 ```bash
-cd src/JiMEditor.Avalonia/bin/Release/net9.0/osx-arm64/publish
+cd bin/Release/osx-arm64/publish
 ./JiMEditor.Avalonia
 ```
 
@@ -117,7 +110,7 @@ Finder does **not** treat the bare `JiMEditor.Avalonia` binary as a double-click
 ### Manual `dotnet publish`
 
 ```bash
-dotnet publish src/JiMEditor.Avalonia/JiMEditor.Avalonia.csproj \
+dotnet publish src/JiMEditor/JiMEditor.csproj \
   -c Release -r osx-arm64 --self-contained true -p:UseAppHost=true
 ```
 
@@ -137,13 +130,13 @@ The bundle folder is named:
 ./publish-mac.sh            # or: ./publish-mac.sh osx-x64
 ```
 
-Produces (example for current `appVersion = "0.50"`):
+Produces (example for current `appVersion = "0.51"`):
 
 ```
-src/JiMEditor.Avalonia/bin/Release/net9.0/osx-arm64/
-  publish/                                          # self-contained files
-  Your Journey Editor v0.50 Apple Silicon.app/      # local double-clickable bundle
-  YourJourneyEditor-v0.50-mac-arm64.zip             # upload this to GitHub Releases
+bin/Release/
+  osx-arm64/publish/                                # self-contained files
+  Your Journey Editor v0.51 Apple Silicon.app/      # local double-clickable bundle
+  YourJourneyEditor-v0.51-mac-arm64.zip             # upload this to GitHub Releases
 ```
 
 The **`.zip`** contains the `.app` plus `YourJourneyEditor-RunMeFirst.command` (clears Gatekeeper quarantine on unsigned downloads). The **`.app`** stays unzipped beside it for local testing.
@@ -151,7 +144,7 @@ The **`.zip`** contains the `.app` plus `YourJourneyEditor-RunMeFirst.command` (
 Open locally:
 
 ```bash
-open "src/JiMEditor.Avalonia/bin/Release/net9.0/osx-arm64/Your Journey Editor v0.50 Apple Silicon.app"
+open "bin/Release/Your Journey Editor v0.51 Apple Silicon.app"
 ```
 
 Or double-click the app in Finder. For **GitHub downloads**, unzip the release archive, run **`YourJourneyEditor-RunMeFirst.command`** once (Right-click → Open if macOS blocks the script), then open the app. Unsigned builds often show as “damaged” until that helper runs.
@@ -171,7 +164,7 @@ If you already published (or used `--no-bundle`):
 | File | Role |
 |------|------|
 | `packaging/macos/Info.plist` | Bundle id, display name, executable name (version stamped at package time) |
-| `packaging/macos/ring.icns` | Finder / Dock icon (from `src/JiMEditor.Avalonia/ring.ico`) |
+| `packaging/macos/ring.icns` | Finder / Dock icon (from `src/JiMEditor/ring.ico`) |
 | `packaging/macos/make-ring-icns.py` | Regenerates `ring.icns` on a Mac (`sips` + `iconutil`) |
 
 ```bash
@@ -200,4 +193,4 @@ Signing, notarization, and DMG installers are not automated yet; see the Avaloni
 
 ## CI
 
-GitHub Actions (`.github/workflows/build.yml`) builds/tests on Ubuntu and uploads an `osx-arm64` publish artifact (`jimeditor-avalonia-osx-arm64`). That artifact still needs a Mac to run.
+GitHub Actions (`.github/workflows/build.yml`) builds/tests on Ubuntu and uploads an `osx-arm64` publish artifact (`jimeditor-osx-arm64`). That artifact still needs a Mac to run.

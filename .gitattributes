@@ -3,6 +3,13 @@
 ###############################################################################
 * text=auto
 
+# cmd.exe can misread batch files that have Unix line endings.
+*.bat text eol=crlf
+
+# Mac scripts must keep Unix line endings, including when bundled from Windows.
+*.sh text eol=lf
+*.command text eol=lf
+
 ###############################################################################
 # Set default behavior for command prompt diff.
 #

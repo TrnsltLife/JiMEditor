@@ -26,7 +26,7 @@ Instructions for AI assistants and humans working in **this repository** while p
 
 - **`.jime` compatibility is non-negotiable unless explicitly decided.** Scenario files are JSON consumed by the playback app. When touching serialization models or converters copied from `JiMEditor`, preserve field names, `interactionType` values, and the **pseudo-HTML** text format documented in [PLAN.md](PLAN.md). Prefer golden-file or round-trip tests as this repo grows.
 
-- **Pseudo-HTML preview rendering:** For read-only/display previews of JiME pseudo-HTML, use [`PseudoHtmlPreviewTextBlock`](src/JiMEditor.Avalonia/PseudoHtmlPreviewTextBlock.cs) instead of plain `TextBlock` text binding. It renders `<b>`, `<i>`, and `<font="Icon">` (icon font runs) consistently via `JiMeAvaloniaRichPreview`.
+- **Pseudo-HTML preview rendering:** For read-only/display previews of JiME pseudo-HTML, use [`PseudoHtmlPreviewTextBlock`](src/JiMEditor/PseudoHtmlPreviewTextBlock.cs) instead of plain `TextBlock` text binding. It renders `<b>`, `<i>`, and `<font="Icon">` (icon font runs) consistently via `JiMeAvaloniaRichPreview`.
 
 - **Replace WPF-specific pieces with Avalonia equivalents** as you port: `MessageBox`, `OpenFileDialog`/`SaveFileDialog`, `pack://` URIs, `Window`-chrome hacks (`user32`), `FlowDocument`/`RichTextBox`, **GraphX**. See [PLAN.md](PLAN.md) for hotspots.
 
@@ -36,14 +36,14 @@ Instructions for AI assistants and humans working in **this repository** while p
 
 - **Naming:** Align assembly/root namespace with whatever this repo adopts (e.g. `JiME` vs `JiMEditor.Avalonia`) and stay consistent across new projects.
 
-- **Tabs (porting WPF `TabControl`):** Avalonia’s default **Fluent** tab chrome differs from classic WPF. For JiMEditor-like flat dark tabs, put **`Classes="jimeTabStrip"`** on the **`TabControl`** (styles live in [`Assets/ProjectWindowStyles.axaml`](src/JiMEditor.Avalonia/Assets/ProjectWindowStyles.axaml)). **CampaignWindow** already uses this; reuse for other ported windows with tabs.
+- **Tabs (porting WPF `TabControl`):** Avalonia’s default **Fluent** tab chrome differs from classic WPF. For JiMEditor-like flat dark tabs, put **`Classes="jimeTabStrip"`** on the **`TabControl`** (styles live in [`Assets/ProjectWindowStyles.axaml`](src/JiMEditor/Assets/ProjectWindowStyles.axaml)). **CampaignWindow** already uses this; reuse for other ported windows with tabs.
 - **`TabItem` padding (WPF → Avalonia):** Copying WPF **`TabItem`** **`Padding`** (e.g. `Padding="5"`) onto Avalonia often looks wrong—layout/chrome differs. Prefer something like **`Margin="2,2,2,0"`** **`Padding="2"`** on each **`TabItem`** until a shared style exists. **CampaignWindow.axaml** and **HelpWindow.axaml** in this repo use that pattern for now.
 
 ## Avalonia popup dialogs: hydrating the form and saving back
 
 Many JiMEditor windows are **model-owned** (`Scenario`, `Objective`, interactions, etc.). WPF often relied on **`TwoWay`** bindings and **`LostFocus`** update timing; Avalonia needs a more explicit pattern so values **show on open** and **persist on OK**.
 
-**Reference implementation:** [`ObjectiveEditorWindow`](src/JiMEditor.Avalonia/Views/ObjectiveEditorWindow.axaml) / [code-behind](src/JiMEditor.Avalonia/Views/ObjectiveEditorWindow.axaml.cs).
+**Reference implementation:** [`ObjectiveEditorWindow`](src/JiMEditor/Views/ObjectiveEditorWindow.axaml) / [code-behind](src/JiMEditor/Views/ObjectiveEditorWindow.axaml.cs).
 
 1. **Hydrate after the visual tree exists**  
    Use a **one-shot `Window.Loaded`** handler (subscribe from the ctor that receives the model). Do not rely on **`Opened` alone** for filling nested controls inside **`ScrollViewer`** / templates—ordering can leave fields empty even when the model is correct.

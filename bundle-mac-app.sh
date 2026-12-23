@@ -21,7 +21,7 @@ PACKAGING="$ROOT/packaging/macos"
 INFO_PLIST="$PACKAGING/Info.plist"
 ICON_ICNS="$PACKAGING/ring.icns"
 RUNME_COMMAND="$PACKAGING/YourJourneyEditor-RunMeFirst.command"
-COMMON_CS="$ROOT/src/JiMEditor.Avalonia/JiME/Common/Common.cs"
+COMMON_CS="$ROOT/src/JiMEditor/JiME/Common/Common.cs"
 
 read_app_version() {
 	local ver
@@ -69,7 +69,7 @@ resolve_publish_and_rid() {
 	case "$arg" in
 		osx-arm64|osx-x64)
 			RID="$arg"
-			PUBLISH="$ROOT/src/JiMEditor.Avalonia/bin/Release/net9.0/$arg/publish"
+			PUBLISH="$ROOT/bin/Release/$arg/publish"
 			;;
 		*)
 			echo "Usage: $0 [osx-arm64|osx-x64|/path/to/publish]" >&2
@@ -118,9 +118,10 @@ APP_NAME="${APP_BASE_NAME} v${VERSION} ${ARCH_LABEL}"
 ZIP_ARCH="${RID#osx-}"
 ZIP_NAME="YourJourneyEditor-v${VERSION}-mac-${ZIP_ARCH}.zip"
 
-# Place the .app next to the publish folder
-# (e.g. …/osx-arm64/Your Journey Editor v0.50 Apple Silicon.app).
-PARENT="$(cd "$PUBLISH/.." && pwd)"
+# Place the .app and zip in bin/Release
+# (e.g. bin/Release/Your Journey Editor v0.51 Apple Silicon.app).
+PARENT="$ROOT/bin/Release"
+mkdir -p "$PARENT"
 APP_DIR="${PARENT}/${APP_NAME}.app"
 ZIP_PATH="${PARENT}/${ZIP_NAME}"
 rm -rf "$APP_DIR"
@@ -139,7 +140,7 @@ cp -a "$PUBLISH"/. "$APP_DIR/Contents/MacOS/"
 chmod +x "$APP_DIR/Contents/MacOS/$EXEC_NAME" || true
 
 # Release zip: .app + Gatekeeper helper (sibling paths; keep local .app unzipped for testing).
-STAGE="$(mktemp -d "${TMPDIR:-/tmp}/jimeditor-mac-zip.XXXXXX")"
+STAGE="$(mktemp -d "${PARENT}/.zip-stage.XXXXXX")"
 cleanup_stage() { rm -rf "$STAGE"; }
 trap cleanup_stage EXIT
 cp -a "$APP_DIR" "$STAGE/"

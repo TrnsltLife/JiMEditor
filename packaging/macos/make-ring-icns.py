@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build packaging/macos/ring.icns from src/JiMEditor.Avalonia/ring.ico (macOS: sips + iconutil)."""
+"""Build packaging/macos/ring.icns from src/JiMEditor/ring.ico (macOS: sips + iconutil)."""
 from __future__ import annotations
 
 import shutil

@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+# [v0.51]
+### Fixed
+- Saving and reopening a scenario no longer adds extra text pages, which could hide tile exploration text and Starting Position text behind a blank or placeholder page. Affected files are repaired when opened.
+
 # [v0.50]
 ### Added
 - Supports running on Mac now!

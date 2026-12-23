@@ -1,7 +1,7 @@
 @echo off
 REM Run the Avalonia editor (builds if needed).
-REM   run.bat           → Debug (default)
-REM   run.bat --release → Release
+REM   run.bat           -> Debug (default)
+REM   run.bat --release -> Release
 setlocal EnableExtensions
 set "ROOT=%~dp0"
 set "CONFIG=Debug"
@@ -27,5 +27,5 @@ exit /b 0
 
 :run
 echo Running configuration: %CONFIG%
-dotnet run --project "%ROOT%src\JiMEditor.Avalonia\JiMEditor.Avalonia.csproj" -c "%CONFIG%"
+dotnet run --project "%ROOT%src\JiMEditor\JiMEditor.csproj" -c "%CONFIG%"
 exit /b %ERRORLEVEL%

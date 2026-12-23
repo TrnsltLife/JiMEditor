@@ -5,14 +5,7 @@ Short guide for producing a runnable app / executable on Windows.
 ## Prerequisites
 
 1. **.NET 9 SDK** — this repo targets `net9.0`. Older SDKs are not enough; `dotnet build` fails with `NETSDK1045` until 9.x is installed.
-2. Clone this repo **and** the sibling [JiMEditor](../JiMEditor) repo side by side (tile/token assets are linked from `../JiMEditor/Assets`).
-
-```
-parent/
-  JiMEditor/
-  JiMEditor-Avalonia/   ← this repo
-```
-
+2. Clone this repo. Tile and token images are included in `src/JiMEditor/Assets`.
 3. VS Code / Cursor: install the **C# Dev Kit** (or **C#**) extension so Run/Debug and tasks work.
 
 ### Install .NET 9 SDK (Windows)
@@ -34,17 +27,31 @@ winget install Microsoft.DotNet.SDK.9
 
 You can keep older SDKs installed; multiple versions coexist. Open a **new terminal** after installing.
 
+## Quick start
+
+Open a terminal in the repo root. Command Prompt (`cmd`) and PowerShell both work; type the leading `.\` in either one.
+
+| To | Run |
+|----|-----|
+| Check that it compiles | `.\build.bat` |
+| Build and open the editor | `.\run.bat` |
+| Make a standalone `.exe` to share | `.\publish-win.bat` |
+
+`build.bat` only compiles. It does not open the editor, and a successful run ends with `Build succeeded.`
+
+Build output goes to `bin\Debug\` or `bin\Release\` at the top of the repo.
+
 ## Visual Studio Code
 
-1. Open the `JiMEditor-Avalonia` folder (File → Open Folder).
+1. Open the `JiMEditor` folder (File → Open Folder).
 2. Restore + build:
    - **Terminal → Run Build Task…** and choose `build-avalonia`, **or**
    - In the integrated terminal:
 
 ```powershell
-dotnet restore JiMEditor-Avalonia.sln
-dotnet build JiMEditor-Avalonia.sln -c Debug
-dotnet build JiMEditor-Avalonia.sln -c Release
+dotnet restore JiMEditor.sln
+dotnet build JiMEditor.sln -c Debug
+dotnet build JiMEditor.sln -c Release
 ```
 
 3. Run / debug: **Run and Debug** → select **JiMEditor.Avalonia** → Start (`F5`).  
@@ -53,8 +60,8 @@ dotnet build JiMEditor-Avalonia.sln -c Release
 4. Or run without the debugger:
 
 ```powershell
-dotnet run --project src\JiMEditor.Avalonia\JiMEditor.Avalonia.csproj
-dotnet run --project src\JiMEditor.Avalonia\JiMEditor.Avalonia.csproj -c Release
+dotnet run --project src\JiMEditor\JiMEditor.csproj
+dotnet run --project src\JiMEditor\JiMEditor.csproj -c Release
 ```
 
 Convenience scripts (from repo root), matching the Mac `build.sh` / `run.sh` flags:
@@ -66,7 +73,7 @@ Convenience scripts (from repo root), matching the Mac `build.sh` / `run.sh` fla
 .\run.bat --release
 ```
 
-Cross-publish a Mac build from Windows (needs sibling `JiMEditor` assets):
+Cross-publish a Mac build from Windows:
 
 ```powershell
 .\publish-mac.ps1              # osx-arm64
@@ -81,7 +88,7 @@ Creates a **self-contained single-file** Release exe you can copy elsewhere (the
 
 The old WPF `JiME.exe` folder was small because Windows already had .NET Framework. This Avalonia app targets .NET 9, which is **not** preinstalled, so a normal publish dumps ~200 runtime files beside the exe. Single-file publish packs those into one exe (larger than the old 45 MB WPF exe, but one file for users).
 
-The shipped filename is **`Your Journey Editor v{version}.exe`**, using `Utils.appVersion` from `src/JiMEditor.Avalonia/JiME/Common/Common.cs` (same source as the Mac `.app` name). Example: `"0.50"` → `Your Journey Editor v0.50.exe`.
+The shipped filename is **`Your Journey Editor v{version}.exe`**, using `Utils.appVersion` from `src/JiMEditor/JiME/Common/Common.cs` (same source as the Mac `.app` name). Example: `"0.51"` → `Your Journey Editor v0.51.exe`.
 
 ```powershell
 .\publish-win.bat              # single-file, this PC's arch (usually win-x64)
@@ -90,25 +97,27 @@ The shipped filename is **`Your Journey Editor v{version}.exe`**, using `Utils.a
 .\publish-win.bat --folder     # exploded layout (runtime files beside the exe)
 ```
 
-| RID | Who it's for | Folder |
+| RID | Who it's for | Output |
 |-----|----------------|--------|
-| `win-x64` (typical default) | Intel and AMD PCs | `src\JiMEditor.Avalonia\bin\Release\net9.0\win-x64\publish\` |
-| `win-arm64` | Snapdragon / Copilot+ Windows | `src\JiMEditor.Avalonia\bin\Release\net9.0\win-arm64\publish\` |
+| `win-x64` (typical default) | Intel and AMD PCs | `bin\Release\Your Journey Editor v{version}.exe` |
+| `win-arm64` | Snapdragon / Copilot+ Windows | `bin\Release\Your Journey Editor v{version} ARM64.exe` |
+
+With `--folder`, the output goes to `bin\Release\win-x64\publish\` or `bin\Release\win-arm64\publish\`.
 
 `win-x64` is **not** Intel-only — AMD is the same architecture. You only need `win-arm64` for ARM Windows devices. An x64 build usually still runs on ARM Windows via emulation.
 
-Ship / zip **`Your Journey Editor v{version}.exe`** from that folder. First launch may extract native libraries under `%TEMP%\.net` (normal for single-file).
+Ship / zip the `.exe` from `bin\Release\`. First launch may extract native libraries under `%TEMP%\.net` (normal for single-file).
 
 Equivalent:
 
 ```powershell
-dotnet publish src\JiMEditor.Avalonia\JiMEditor.Avalonia.csproj -c Release -r win-x64 --self-contained true -p:UseAppHost=true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false
+dotnet publish src\JiMEditor\JiMEditor.csproj -c Release -r win-x64 --self-contained true -p:UseAppHost=true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false
 ```
 
 Framework-dependent (smaller; requires .NET 9 Desktop runtime on the target machine):
 
 ```powershell
-dotnet publish src\JiMEditor.Avalonia\JiMEditor.Avalonia.csproj -c Release -r win-x64 --self-contained false
+dotnet publish src\JiMEditor\JiMEditor.csproj -c Release -r win-x64 --self-contained false
 ```
 
 ## Cursor (Windows)
@@ -121,4 +130,4 @@ Yes — you can build from Cursor the same way as VS Code. Cursor is VS Code–c
 2. **Agent / AI chat:** ask it to run `dotnet build` or `dotnet publish` in the terminal (it can execute those commands for you).
 3. **Optional convenience:** keep using `build.bat` / `run.bat` from a Cursor terminal; they are not Cursor-specific.
 
-If tasks or debug do not appear, open the **JiMEditor-Avalonia** folder as the workspace root (not only the parent multi-root folder without this repo selected), and ensure the C# extension is enabled in Cursor.
+If tasks or debug do not appear, open the **JiMEditor** folder as the workspace root (not only the parent multi-root folder without this repo selected), and ensure the C# extension is enabled in Cursor.

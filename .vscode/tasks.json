@@ -7,7 +7,7 @@
         "type": "process",
         "args": [
           "build",
-          "${workspaceFolder}/src/JiMEditor.Avalonia/JiMEditor.Avalonia.csproj",
+          "${workspaceFolder}/src/JiMEditor/JiMEditor.csproj",
           "/property:GenerateFullPaths=true",
           "/consoleloggerparameters:NoSummary;ForceNoAlign"
         ],

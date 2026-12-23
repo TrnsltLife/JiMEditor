@@ -6,9 +6,9 @@
         "type": "coreclr",
         "request": "launch",
         "preLaunchTask": "build-avalonia",
-        "program": "${workspaceFolder}/src/JiMEditor.Avalonia/bin/Debug/net9.0/JiMEditor.Avalonia.dll",
+        "program": "${workspaceFolder}/bin/Debug/JiMEditor.Avalonia.dll",
         "args": [],
-        "cwd": "${workspaceFolder}/src/JiMEditor.Avalonia",
+        "cwd": "${workspaceFolder}/src/JiMEditor",
         "console": "internalConsole",
         "stopAtEntry": false
       }

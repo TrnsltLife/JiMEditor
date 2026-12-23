@@ -1,6 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <!-- Kept from before the folder rename: avares:// URIs and embedded resource names depend on these. -->
+    <AssemblyName>JiMEditor.Avalonia</AssemblyName>
+    <RootNamespace>JiMEditor.Avalonia</RootNamespace>
+    <!-- Build into the top-level bin\Debug or bin\Release (plus a runtime folder for -r builds). -->
+    <BaseOutputPath>$(MSBuildThisFileDirectory)..\..\bin\</BaseOutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <!-- Ignore any output left under this folder by earlier layouts. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin\**</DefaultItemExcludes>
     <TargetFramework>net9.0</TargetFramework>
     <!-- Same One Ring artwork as WPF JiMEditor; embeds in .exe and Avalonia default window icon. -->
     <ApplicationIcon>ring.ico</ApplicationIcon>

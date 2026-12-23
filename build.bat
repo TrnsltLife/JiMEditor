@@ -1,7 +1,7 @@
 @echo off
 REM Build the Avalonia solution.
-REM   build.bat           → Debug (default)
-REM   build.bat --release → Release
+REM   build.bat           -> Debug (default)
+REM   build.bat --release -> Release
 setlocal EnableExtensions
 set "ROOT=%~dp0"
 set "CONFIG=Debug"
@@ -27,5 +27,5 @@ exit /b 0
 
 :build
 echo Building configuration: %CONFIG%
-dotnet build "%ROOT%JiMEditor-Avalonia.sln" -c "%CONFIG%"
+dotnet build "%ROOT%JiMEditor.sln" -c "%CONFIG%"
 exit /b %ERRORLEVEL%

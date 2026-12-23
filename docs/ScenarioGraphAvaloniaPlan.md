@@ -17,8 +17,8 @@ If FlowGraph or any host serializes graphs to JSON for its own undo stack, keep 
 ## Context in this codebase
 
 - WPF JiM uses **GraphX** (`ZoomControl` + custom `GraphArea`) in the sibling repo (`JiMEditor/Views/Visualization/GraphWindow.xaml`) and embeds graph UI in the main editor.
-- Avalonia does **not** port GraphX; `JiMEditor-Avalonia` shows a placeholder in `src/JiMEditor.Avalonia/Views/MainWindow.axaml`.
-- `src/JiMEditor.Avalonia/JiME/Models/Visualization/` still references GraphX types (e.g. `GraphLogic : GXLogicCore<...>`). The **scenario graph meaning** (what is a node, what is an edge) must become **JiM-owned** types independent of any UI package.
+- Avalonia does **not** port GraphX; `JiMEditor-Avalonia` shows a placeholder in `src/JiMEditor/Views/MainWindow.axaml`.
+- `src/JiMEditor/JiME/Models/Visualization/` still references GraphX types (e.g. `GraphLogic : GXLogicCore<...>`). The **scenario graph meaning** (what is a node, what is an edge) must become **JiM-owned** types independent of any UI package.
 
 ## Chosen stack: FlowGraph
 

@@ -31,7 +31,7 @@ for arg in "$@"; do
 	esac
 done
 
-PROJECT="$ROOT/src/JiMEditor.Avalonia/JiMEditor.Avalonia.csproj"
+PROJECT="$ROOT/src/JiMEditor/JiMEditor.csproj"
 
 dotnet publish "$PROJECT" \
 	-c Release \
@@ -39,7 +39,7 @@ dotnet publish "$PROJECT" \
 	--self-contained true \
 	-p:UseAppHost=true
 
-OUT="$ROOT/src/JiMEditor.Avalonia/bin/Release/net9.0/$RID/publish"
+OUT="$ROOT/bin/Release/$RID/publish"
 echo "Published: $OUT"
 if [[ -f "$OUT/JiMEditor.Avalonia" ]]; then
 	chmod +x "$OUT/JiMEditor.Avalonia" || true

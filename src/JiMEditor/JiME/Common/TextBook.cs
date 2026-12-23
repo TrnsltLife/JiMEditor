@@ -1,6 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Runtime.Serialization;
+using Newtonsoft.Json;
 
 namespace JiME
 {
@@ -35,6 +37,11 @@ namespace JiME
 				}
 			}
 		}//description in editor
+		/// <summary>
+		/// Replace on load: owners such as <see cref="HexTile"/> pre-fill a placeholder page in their
+		/// constructor, and the default handling would append the saved pages after it.
+		/// </summary>
+		[JsonProperty( ObjectCreationHandling = ObjectCreationHandling.Replace )]
 		public List<string> pages { get; set; }
 		public string triggerName
 		{
@@ -71,6 +78,30 @@ namespace JiME
 			GUID = Guid.NewGuid();
 			isEmpty = false;
 		}
+
+		/// <summary>
+		/// Repairs files saved while loading appended pages: drops placeholders that ended up in front of
+		/// written text, then collapses identical repeats. Distinct written pages are kept.
+		/// </summary>
+		[OnDeserialized]
+		void RepairAccumulatedPages( StreamingContext context )
+		{
+			if ( pages == null || pages.Count < 2 )
+				return;
+
+			int firstWritten = pages.FindIndex( page => !IsPlaceholderPage( page ) );
+			if ( firstWritten > 0 )
+				pages.RemoveRange( 0, firstWritten );
+
+			if ( pages.TrueForAll( page => page == pages[0] ) )
+				pages.RemoveRange( 1, pages.Count - 1 );
+		}
+
+		/// <summary>The text that constructors pre-fill on the classes that were affected.</summary>
+		static bool IsPlaceholderPage( string page ) =>
+			string.IsNullOrEmpty( page )
+			|| page.StartsWith( "Default Flavor Text", StringComparison.Ordinal )
+			|| page.StartsWith( "Default Event Text", StringComparison.Ordinal );
 
 		public event PropertyChangedEventHandler PropertyChanged;
 

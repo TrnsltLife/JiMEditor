@@ -5,11 +5,11 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{827E0CD3-B72D-47B6-A68D-7590B98EB39B}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "JiMEditor.Avalonia", "src\JiMEditor.Avalonia\JiMEditor.Avalonia.csproj", "{F8AD1EB8-3586-438B-B6D2-15C1D2FCAD8B}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "JiMEditor", "src\JiMEditor\JiMEditor.csproj", "{F8AD1EB8-3586-438B-B6D2-15C1D2FCAD8B}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "JiMEditor.Avalonia.Tests", "tests\JiMEditor.Avalonia.Tests\JiMEditor.Avalonia.Tests.csproj", "{DFF3DCBE-B035-41F1-9A71-38DCBA8544F5}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "JiMEditor.Tests", "tests\JiMEditor.Tests\JiMEditor.Tests.csproj", "{DFF3DCBE-B035-41F1-9A71-38DCBA8544F5}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

@@ -28,4 +28,4 @@ for arg in "$@"; do
 done
 
 echo "Running configuration: $CONFIG"
-dotnet run --project "$ROOT/src/JiMEditor.Avalonia/JiMEditor.Avalonia.csproj" -c "$CONFIG"
+dotnet run --project "$ROOT/src/JiMEditor/JiMEditor.csproj" -c "$CONFIG"
