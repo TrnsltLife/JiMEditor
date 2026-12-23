@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <AssemblyName>yj</AssemblyName>
+    <RootNamespace>JiMEditor.Cli</RootNamespace>
+    <!-- Beside the editor in the top-level bin\Debug or bin\Release. -->
+    <BaseOutputPath>$(MSBuildThisFileDirectory)..\..\bin\</BaseOutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin\**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The CLI uses the editor's own model classes, serializer and error checker. -->
+    <ProjectReference Include="..\JiMEditor\JiMEditor.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\docs\AdventureGuide.md" LogicalName="AdventureGuide.md" />
+  </ItemGroup>
+</Project>

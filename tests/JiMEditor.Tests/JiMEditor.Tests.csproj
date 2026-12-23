@@ -15,5 +15,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\JiMEditor\JiMEditor.csproj"/>
+    <ProjectReference Include="..\..\src\JiMEditor.Cli\JiMEditor.Cli.csproj"/>
   </ItemGroup>
 </Project>

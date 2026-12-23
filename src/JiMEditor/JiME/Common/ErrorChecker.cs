@@ -102,6 +102,7 @@ namespace JiME
 			CheckTokenLinks( scenario, warnings, triggers, events );
 			CheckChapterAndTileTriggers( scenario, warnings, triggers );
 			CheckEmptyChapters( scenario, warnings );
+			CheckTileLayout( scenario, warnings );
 			CheckDefaultPlayerTexts( scenario, warnings );
 			CheckTokenLimits( scenario, warnings );
 			CheckDisabledCollections( scenario, warnings );
@@ -438,6 +439,25 @@ namespace JiME
 					warnings.Add( new ErrorCheckWarning(
 						ChapterOwner( chapter.dataName ),
 						T( " has no tiles." ) ) );
+			}
+		}
+
+		/// <summary>Hex tiles in a fixed block keep the drawn layout, so it has to be buildable on a table.</summary>
+		void CheckTileLayout( Scenario s, List<ErrorCheckWarning> warnings )
+		{
+			foreach ( var chapter in s.chapterObserver.Where( c => !c.isRandomTiles ) )
+			{
+				var tiles = chapter.tileObserver.OfType<HexTile>().ToList();
+				void Warn( HexTile tile, string problem ) => warnings.Add( new ErrorCheckWarning(
+					L(
+						$"Tile {tile.idNumber}{tile.tileSide} in tile block \"{chapter.dataName}\"",
+						new ErrorCheckNav( ErrorCheckTargetKind.TileEditor, chapter.dataName ) ), // where tiles are moved
+					T( problem ) ) );
+
+				foreach ( var tile in TileGeometry.Overlapping( tiles ) )
+					Warn( tile, " overlaps another tile." );
+				foreach ( var tile in TileGeometry.Detached( tiles ) )
+					Warn( tile, " is not connected to the rest of the block." );
 			}
 		}
 

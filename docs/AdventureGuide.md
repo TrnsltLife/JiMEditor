@@ -1,0 +1,212 @@
+# Writing a Your Journey adventure
+
+A guide for people and AI agents making scenarios for the Your Journey companion app, a fan-made
+player for *Journeys in Middle-earth*. It explains how the pieces fit. For exact fields and current
+lists, ask the tool instead of relying on this page: `yj schema`, `yj catalog`.
+
+Sources: the editor and companion app code (file format 1.40, editor 0.51), the sample scenarios
+(The Watch at Weathertop, Shadows of Mirkwood) and the original 2020 wiki. Where the wiki and the
+code disagree, this guide follows the code.
+
+## 1. The pieces
+
+| Piece | What it is |
+| --- | --- |
+| Scenario | One play session: introduction, tile blocks, events, objectives, endings |
+| Campaign | Several scenarios sharing campaign triggers, items and XP |
+| Tile block | A set of map tiles placed together. "Start" is first |
+| Tile | A numbered hex tile with side A or B; holds tokens |
+| Token | A marker on a tile that a player spends an action on |
+| Event | Anything that happens: text, test, fight, choice |
+| Trigger | A named flag. Firing one is how pieces start each other |
+| Objective | The current goal, shown on screen |
+| Threat | A clock that rises each round and fires events at thresholds |
+| Resolution | An ending text. Showing one ends the scenario |
+
+## 2. How play flows
+
+1. Special instructions and introduction appear. The Start block is laid out and the first objective set.
+2. Players explore tiles. Exploring shows the tile's text, reveals its tokens, and may fire triggers.
+3. Players use tokens. The token's flavor text shows; spending an action activates the event.
+4. Events fire triggers. Triggers reveal tile blocks and hidden tokens, change objectives, start events.
+5. Each round ends with a shadow phase: threat rises and reached thresholds fire.
+6. A trigger shows a resolution and the scenario ends.
+
+## 3. Triggers
+
+Everything is wired by trigger names. Design these first.
+
+- Once fired, a trigger stays true for the rest of the game.
+- Fire each trigger only once in your design. Multi-triggers are sometimes said to fire repeatedly, but the
+  companion app code we read ignores a trigger it has already processed.
+- One normal trigger should have **one kind of listener**. The app looks for, in order: a hidden token,
+  the current objective's completion, a new objective, an event, a tile block, a resolution. It stops at
+  the first match and everything else waiting on that trigger is blocked: a tile block sharing a trigger
+  with a token never appears, and an ending sharing one with an objective's completion is never shown.
+  `yj check` reports this.
+- A **multi-trigger** lets every listener react, including every event that listens for it.
+- **Several events** on one normal trigger: only one runs, picked at random. Useful for variety.
+- A conditional event watches a list of triggers and fires another when all (or a set number) have fired.
+- A branch event picks an event or trigger depending on whether a trigger has fired.
+- Campaign triggers carry over to later scenarios in the campaign.
+
+## 4. Tile blocks and tiles
+
+- The "Start" block appears at the beginning. Every other block needs a "triggered by" trigger.
+- **Fixed** blocks keep the layout drawn in the editor. **Random** blocks are shuffled into a new shape
+  each game. The Start block should be fixed.
+- **Dynamic** marks a block that might never appear (an optional area). Mark such blocks, or parts of
+  the map can become unreachable.
+- A block can have flavor text, and triggers for "first tile explored" and "all tiles explored".
+- Battle maps are square tiles with terrain pieces, used instead of hex tiles.
+- A tile has as many token spaces as its number's hundreds digit: 100s have 1, 200s have 2, and so on.
+  Exceeding this needs "ignore token limits".
+- A physical tile can be on the table once, so do not use a number twice (both sides are one tile).
+- `yj catalog tiles` lists tile numbers by collection. Some tiles carry darkness, difficult ground or
+  fortification as part of the artwork.
+
+## 5. Tokens
+
+Types: Search, Person (Human, Elf, Hobbit, Dwarf), Threat, Darkness, Difficult Ground, Fortified,
+Terrain (`yj catalog terrain`), and Start (where heroes begin).
+
+- A token names the event it activates. That event must be marked as a token event.
+- A token with "triggered by" stays hidden until the trigger fires.
+
+**Darkness tokens** need a token event like any other. Use a Text event that only shows a word when clicked:
+
+```json
+{ "dataName": "Darkness", "interactionType": "Text", "isTokenInteraction": true, "tokenType": "Darkness",
+  "isPersistent": true, "hasActivated": true, "persistentText": "Darkness",
+  "textBookData": "Darkness", "eventBookData": "Darkness" }
+```
+
+`isPersistent` keeps the token on the board. `hasActivated` is the editor's "Skip the Interaction button and
+the Flavor Text and Event Text" box. Each event name can be on as many tokens as you like.
+
+**Random groups.** Name several token events `... GRP1` and give a block the group GRP1 and a count.
+The app places that many, chosen at random, in the block's free token spaces. Never put something the
+story needs in a group with more events than the count: it may not appear.
+
+## 6. Event types
+
+| Type | Use |
+| --- | --- |
+| Text | Narration or a discovery. Can leave a persistent token |
+| StatTest | Test Might, Agility, Wisdom, Spirit or Wit |
+| Decision | Two or three choices, each firing a trigger |
+| Dialog | A conversation with up to three options |
+| Threat | A fight: fixed enemy groups, a random pool, or both |
+| Corruption | Gives corruption to heroes |
+| Persistent | A token that stays and runs another event when used |
+| Replace | Swaps one token for another |
+| MultiEvent | Runs several events, or fires several triggers |
+| Conditional | Invisible; fires a trigger once others have fired |
+| Branch | Chooses by whether a trigger has fired |
+| Reward | Lore, XP, threat reduction |
+| Item | Gives trinkets, mounts, weapons or armor (`yj catalog items`) |
+| Title | Gives a hero a title (`yj catalog titles`) |
+| Start | The heroes' starting position; added automatically |
+
+Darkness on the board comes from Darkness tokens and tile artwork. The file format also has a Darkness
+event type, but the editor no longer offers it; do not use it.
+
+The wiki predates the Reward, Item, Title, Corruption and Start events, and the Difficult Ground,
+Fortified, Terrain and Start tokens.
+
+**Stat tests** come in three forms:
+
+| Form | Settings | Behaviour |
+| --- | --- | --- |
+| One try | `isCumulative` false | Pass or fail, then the token is gone |
+| Retry | `isCumulative` true, `passFail` true | Token stays until one attempt succeeds |
+| Progressive | `isCumulative` true, `passFail` false | Successes add up until they reach the target |
+
+Cumulative tests cannot fail for good, so do not hang a consequence on their fail trigger.
+
+## 7. Objectives and endings
+
+- The scenario names its first objective. Later ones start from a trigger. One is active at a time.
+- Each completes on a trigger and can then fire another, which usually starts the next.
+- To end the game from an objective, let it complete on its own trigger and put the ending's trigger in
+  its `nextTrigger`.
+- A resolution has a trigger and is a success or a failure. A new scenario has Success, Failure and
+  Last Stand Failed resolutions.
+- Make sure every path reaches a resolution: success, and failure through threat or story.
+
+## 8. Threat
+
+Threat rises each shadow phase by 2 per hero, plus 1 per unexplored tile (except on Adventure
+difficulty) and 1 per threat token.
+
+- List thresholds in ascending order. Each fires a trigger or event once.
+- **Reaching the maximum does not end the game by itself.** The game ends only when a resolution's trigger
+  fires, so put a last threshold at the maximum that fires a failure ending, or make the final wave deadly.
+- "Don't use threat" removes the clock.
+
+## 9. Collections
+
+The editor's names: Core Set, Villains of Eriajar, Shaded Paths, Denizens in Darkness, Unfurling War
+and Scorchers of the Wilds. Each adds monsters, and Shaded Paths and Unfurling War add tiles and terrain
+too (`yj catalog collections`). A scenario lists the collections it needs, and only their pieces can be
+used. A Core Set scenario reaches the most players. Trinkets, mounts, other items and titles each
+belong to a collection.
+
+## 10. Design advice
+
+Measured from the sample scenarios, not rules of the game:
+
+| | Weathertop | Mirkwood chapters |
+| --- | --- | --- |
+| Events | 52 | 32 to 119 |
+| Objectives | 4 | 3 to 5 |
+| Tile blocks | 4 | 1 to 11 (the one-block maps are battle maps) |
+| Threat maximum | 90 | 63 to 120 |
+| Thresholds | 9 | 5 to 7 |
+| Stat test target | mostly 2 to 3 | mostly 2 to 3, rarely above 4 |
+| Tiles per block | 3 to 4 | 1 to 5 |
+
+- Plan the objective chain first, then the triggers that advance it, then the blocks, then side content.
+- Weathertop uses mostly retry or progressive tests (10 of 12), so bad rolls cost time, not the story.
+- Keep texts short: typical event text in the samples is under 20 words, with a few long story moments.
+- Text is one page. The app does not show additional pages.
+- Name things descriptively; other pieces refer to them by name.
+- Put optional rewards behind optional blocks and random groups, and required clues on fixed tokens.
+
+## 11. Working with the tool
+
+```
+yj new story.jime --name "The Barrow Road"
+yj list story.jime events
+yj add story.jime trigger "tracks found"
+yj add story.jime event --json camp.json
+yj get story.jime event "Broken camp"
+yj set story.jime event "Broken camp" successValue=3
+yj check story.jime
+```
+
+A new scenario already has a Start block, a first objective, three endings and a Starting Position
+event. A workable order:
+
+```
+yj set story.jime scenario introBookData="..." objectiveName="Default Objective"
+yj add story.jime trigger "ranger found"
+yj set story.jime objective "Default Objective" objectiveReminder="..." textBookData="..." triggerName="ranger found" nextTrigger="Scenario Succeeded"
+yj add story.jime event --json camp.json
+yj add story.jime tile Start 200A
+yj add story.jime tile Start 300A
+yj add story.jime token Start 200A "Starting Position"
+yj add story.jime token Start 300A "Broken camp"
+yj add story.jime block --json hill.json          {"dataName":"Hill","triggeredBy":"...","tiles":["208A","101A"]}
+yj set story.jime resolution "Default Success Resolution" pages="..."
+yj check story.jime
+```
+
+- The tool lays out tiles in fixed blocks so that they touch without overlapping, and picks token
+  positions. Open the file in the editor to adjust the shape of the map or move tokens.
+- Each block is laid out on its own; the app decides where a new block attaches.
+- A new random-group event (`GRP1`) is placed by any block that uses that group.
+
+The tool cannot yet edit threat thresholds, event types other than Text and StatTest, battle maps,
+campaigns, or add new resolutions, and it cannot rename or delete events and triggers. Use the editor
+for those.

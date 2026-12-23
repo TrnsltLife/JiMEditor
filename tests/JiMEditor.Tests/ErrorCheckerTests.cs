@@ -731,4 +731,33 @@ public class ErrorCheckerTests
 		Assert.DoesNotContain( ErrorChecker.TokenLimitsHeading, checker.Errors );
 		Assert.DoesNotContain( checker.WarningItems, w => w.Section == ErrorCheckSection.TokenLimits );
 	}
+
+	[Theory]
+	[InlineData( 0, false, "overlaps another tile" )]
+	[InlineData( 12, false, "is not connected to the rest of the block" )]
+	[InlineData( 0, true, null )] // the app arranges random blocks itself
+	public void CheckErrors_FixedBlockLayout( int columnsApart, bool random, string? expected ) => ModelTestEnvironment.RunInSta( () =>
+	{
+		ModelTestEnvironment.EnsureUtilsInitialized();
+		if ( Utils.tileDictionary.Count == 0 )
+			Utils.LoadHexData();
+		var scenario = CheckScenario();
+		var start = new Chapter( "Start" );
+		scenario.AddChapter( start );
+		start.isRandomTiles = random;
+		start.AddTile( new HexTile( 100 ) { tileSide = "A", position = new Vector2( 240, 138.564064 ) } );
+		start.AddTile( new HexTile( 101 ) { tileSide = "A", position = new Vector2( 240 + columnsApart * 48, 138.564064 ) } );
+
+		var checker = new ErrorChecker();
+		checker.CheckErrors( scenario );
+
+		if ( expected == null )
+			Assert.DoesNotContain( "in tile block", checker.Errors );
+		else
+		{
+			Assert.Contains( expected, checker.Errors );
+			var link = checker.WarningItems.First( w => w.Text.Contains( expected ) ).Spans.First( s => s.Nav != null ).Nav!;
+			Assert.Equal( (ErrorCheckTargetKind.TileEditor, "Start"), (link.Kind, link.Name) );
+		}
+	} );
 }
