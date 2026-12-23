@@ -147,4 +147,73 @@ public class CliTests
 
 		Assert.Contains( FlowCheck.Run( scenario ), w => w.Contains( "\"shared\"" ) );
 	} );
+
+	static void MustRun( string file, string script )
+	{
+		var result = Run( script.Replace( '\'', '"' ), "apply", file, "-" );
+		Assert.True( result.Code == 0, result.Error );
+	}
+
+	[Fact]
+	public void EveryEventType_CanBeAddedReadAndSaved() => WithScenario( file =>
+	{
+		MustRun( file, """
+			[["add","trigger","a"],["add","trigger","b"],
+			["add","event",{"dataName":"Look","interactionType":"Text","isTokenInteraction":true}],
+			["add","event",{"dataName":"Loot","interactionType":"Reward","rewardLore":2}],
+			["add","event",{"dataName":"Fight","interactionType":"Threat","enemies":["OrcHunter"],"basePoolPoints":8,"groups":[{"enemy":"OrcMarauder","count":2}],"triggerDefeatedName":"a"}],
+			["add","event",{"dataName":"Choose","interactionType":"Decision","choice1":"Go","choice1Trigger":"a","choice3":"Wait"}],
+			["add","event",{"dataName":"Talk","interactionType":"Dialog","isTokenInteraction":true,"tokenType":"Person","c1Text":"Hello","c1Trigger":"a"}],
+			["add","event",{"dataName":"Fork","interactionType":"Branch","triggerTest":"a","triggerIsSet":"Loot"}],
+			["add","event",{"dataName":"Both","interactionType":"MultiEvent","eventList":["Loot","Fight"]}],
+			["add","event",{"dataName":"Watch","interactionType":"Conditional","triggerList":"a,b","finishedTrigger":"b"}],
+			["add","event",{"dataName":"Lever","interactionType":"Persistent","eventToActivate":"Look"}],
+			["add","event",{"dataName":"Swap","interactionType":"Replace","eventToReplace":"Look","replaceWithEvent":"Talk"}],
+			["add","event",{"dataName":"Gift","interactionType":"Item","items":["1"]}],
+			["add","event",{"dataName":"Honour","interactionType":"Title","titles":["1"]}],
+			["add","event",{"dataName":"Taint","interactionType":"Corruption","corruption":2}],
+			["add","threat","20","Fight"],["add","threat","10","Loot"]]
+			""" );
+
+		var fight = JObject.Parse( Run( "", "get", file, "event", "Fight" ).Out );
+		Assert.Equal( "OrcHunter", (string?)fight["enemies"]![0] );
+		Assert.Equal( 2, (int)fight["groups"]![0]!["count"]! );
+		Assert.True( (bool)JObject.Parse( Run( "", "get", file, "event", "Choose" ).Out )["isThreeChoices"]! );
+		Assert.False( (bool)JObject.Parse( Run( "", "get", file, "event", "Both" ).Out )["usingTriggers"]! );
+		var threats = Run( "", "list", file, "threats" ).Out;
+		Assert.True( threats.IndexOf( "Loot", StringComparison.Ordinal ) < threats.IndexOf( "Fight", StringComparison.Ordinal ) );
+		foreach ( var name in EventFields.Types.Keys.Where( k => k != "StatTest" ) )
+			Assert.Contains( name, Run( "", "list", file, "events" ).Out );
+	} );
+
+	[Fact]
+	public void RenameAndRemove_KeepReferencesInStep() => WithScenario( file =>
+	{
+		MustRun( file, """
+			[["add","trigger","door"],
+			["add","event",{"dataName":"Key","interactionType":"Text","isTokenInteraction":true,"triggerAfterName":"door"}],
+			["add","event",{"dataName":"Many","interactionType":"MultiEvent","triggerList":["door"]}],
+			["add","tile","Start","200A"],["add","token","Start","200A","Key","--triggered-by","door"],
+			["rename","trigger","door","gate"],["rename","event","Key","Iron Key"]]
+			""" );
+		Assert.Contains( "gate", Run( "", "get", file, "event", "Many" ).Out );
+		Assert.Contains( "Iron Key  [appears on: gate]", Run( "", "list", file, "tokens" ).Out );
+		Assert.Contains( "a token on", Run( "", "refs", file, "event", "Iron Key" ).Out );
+
+		Assert.Equal( 2, Run( "", "remove", file, "event", "Iron Key" ).Code );
+		Assert.Equal( 0, Run( "", "remove", file, "event", "Iron Key", "--force" ).Code );
+		Assert.Equal( "", Run( "", "list", file, "tokens" ).Out.Trim() );
+		Assert.Equal( 0, Run( "", "remove", file, "trigger", "gate", "--force" ).Code );
+		Assert.DoesNotContain( "gate", Run( "", "get", file, "event", "Many" ).Out );
+	} );
+
+	[Fact]
+	public void FailedScript_SavesNothing() => WithScenario( file =>
+	{
+		var before = File.ReadAllText( file );
+		var result = Run( """[["add","trigger","x"],["add","threat","5","Nobody"]]""", "apply", file, "-" );
+		Assert.Equal( 2, result.Code );
+		Assert.Contains( "Step 2", result.Error );
+		Assert.Equal( before, File.ReadAllText( file ) );
+	} );
 }

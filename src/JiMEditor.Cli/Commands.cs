@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using JiME;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -11,29 +10,39 @@ namespace JiMEditor.Cli;
 
 public static class Commands
 {
-	const string Usage = """
-		yj - read and edit Your Journey scenarios (.jime)
+	const string Usage =
+		"""
+		yj: build and query Your Journey (.jime) scenarios.
 
-		  yj guide                                     how adventures are put together
-		  yj schema [Text|StatTest|block|objective|scenario|resolution]
+		  yj guide                                     how an adventure fits together (read first)
+		  yj schema [type]                             fields of an event type, block, objective, ...
 		  yj catalog collections|monsters|tiles|terrain|items|titles
 		  yj new    <file> --name "Title"
-		  yj list   <file> events|triggers|objectives|blocks|tokens|threats|resolutions
+		  yj check  <file>
+		  yj apply  <file> <script or ->               run many steps; saves only if all succeed
+
+		  yj list   <file> events|triggers|objectives|blocks|tokens|threats|resolutions|modifiers
+		  yj refs   <file> event|trigger "Name"        what refers to it
 		  yj get    <file> event|block|objective|resolution "Name"
 		  yj get    <file> scenario
-		  yj add    <file> event|block|objective --json <file or ->
-		  yj add    <file> trigger "Name" [--multi]
+		  yj add    <file> event|block|objective|resolution --json <file or ->  (or the JSON itself)
+		  yj add    <file> trigger "Name" [--multi] [--campaign]
 		  yj add    <file> tile "Block" 208A
 		  yj add    <file> token "Block" 208A "Event" [--triggered-by "Trigger"]
-		  yj set    <file> event|block|objective|resolution "Name" field=value ...
+		  yj add    <file> threat <threshold> "Event"
+		  yj set    <file> event|block|objective|resolution|trigger "Name" field=value ...
 		  yj set    <file> scenario field=value ...
-		  yj remove <file> block|objective "Name"
+		  yj set    <file> token "Block" 208A "Event" x=.. y=.. triggeredByName=..
+		  yj set    <file> threat <threshold> event=.. threshold=..
+		  yj rename <file> event|trigger|block|objective|resolution "Old" "New"
+		  yj remove <file> event|trigger|block|objective|resolution "Name" [--force]
 		  yj remove <file> tile "Block" 208A
 		  yj remove <file> token "Block" 208A "Event"
-		  yj check  <file>
+		  yj remove <file> threat <threshold>
 
-		Only Text and StatTest events can be added or changed. Saving keeps the old file as .bak.
-		Close the scenario in the editor first: saving there would overwrite these changes.
+		A script for apply is a JSON list of steps, each like the commands above without the file:
+		  [["add","trigger","door open"], ["add","event",{"dataName":"..."}]]
+		Saving keeps the old file as .bak.
 		""";
 
 	public static int Run( string[] args, TextReader input, TextWriter output, TextWriter error )
@@ -52,9 +61,9 @@ public static class Commands
 	static int Dispatch( string[] args, TextReader input, TextWriter output )
 	{
 		string Arg( int i, string what ) => i < args.Length ? args[i] : throw new CliException( $"Missing {what}. Run yj help." );
-		var command = args.Length == 0 ? "help" : args[0];
 
-		if ( command is "help" or "-h" or "--help" )
+		var command = args.Length > 0 ? args[0] : "help";
+		if ( command is "help" or "--help" or "-h" )
 		{
 			output.WriteLine( Usage );
 			return 0;
@@ -89,7 +98,7 @@ public static class Commands
 			}
 		}
 
-		if ( command is not ("list" or "get" or "add" or "set" or "remove" or "check") )
+		if ( command is not ("list" or "refs" or "get" or "add" or "set" or "rename" or "remove" or "check" or "apply") )
 			throw new CliException( $"Unknown command \"{command}\". Run yj help." );
 
 		var file = Arg( 1, "file" );
@@ -98,69 +107,92 @@ public static class Commands
 		if ( command == "check" )
 			return Check( s, output );
 
-		if ( command == "list" )
+		if ( command == "apply" )
 		{
-			List( s, Arg( 2, "what to list" ), output );
+			var steps = ReadScript( Arg( 2, "script file or -" ), input );
+			var changed = false;
+			for ( var i = 0; i < steps.Count; i++ )
+			{
+				try
+				{
+					changed |= Execute( s, steps[i], input, output );
+				}
+				catch ( CliException e )
+				{
+					throw new CliException( $"Step {i + 1} ({string.Join( " ", steps[i].Take( 2 ) )}): {e.Message}. Nothing was saved." );
+				}
+			}
+			if ( changed )
+				ScenarioFile.Save( s, file );
+			output.WriteLine( $"Applied {steps.Count} steps" );
 			return 0;
 		}
 
-		var kind = Arg( 2, "kind" );
-		if ( command == "add" && kind == "trigger" )
-		{
-			var name = Arg( 3, "trigger name" );
-			if ( !s.AddTrigger( name, args.Contains( "--multi" ) ) )
-				throw new CliException( $"Trigger \"{name}\" already exists" );
+		if ( Execute( s, args.Where( ( _, i ) => i != 1 ).ToArray(), input, output ) )
 			ScenarioFile.Save( s, file );
-			output.WriteLine( $"Added trigger \"{name}\"" );
-			return 0;
-		}
-		if ( kind != "event" )
-			return ScenarioItems.Run( command, kind, args, s, file, input, output );
-		if ( command == "remove" )
-			throw new CliException( $"Cannot {command} \"{kind}\" yet" );
-
-		if ( command == "get" )
-		{
-			output.WriteLine( Describe( Find( s, Arg( 3, "event name" ) ) ).ToString() );
-			return 0;
-		}
-
-		if ( command == "add" )
-		{
-			var added = Add( s, ReadJson( args, input ) );
-			ScenarioFile.Save( s, file );
-			output.WriteLine( $"Added {added.interactionType} event \"{added.dataName}\"" );
-			return 0;
-		}
-
-		// set
-		var target = Editable( Find( s, Arg( 3, "event name" ) ) );
-		var changes = new JObject();
-		foreach ( var pair in args.Skip( 4 ) )
-		{
-			var split = pair.IndexOf( '=' );
-			if ( split < 1 )
-				throw new CliException( $"Expected field=value, got \"{pair}\"" );
-			changes[pair[..split]] = pair[(split + 1)..];
-		}
-		if ( !changes.HasValues )
-			throw new CliException( "Nothing to set" );
-		if ( changes.ContainsKey( "dataName" ) )
-			throw new CliException( "Renaming is not supported yet, because other items refer to events by name" );
-		Apply( s, target, changes );
-		ScenarioFile.Save( s, file );
-		output.WriteLine( $"Updated \"{target.dataName}\"" );
 		return 0;
 	}
 
-	/// <summary>Reads the object given by <c>--json &lt;file or -&gt;</c>.</summary>
-	public static JObject ReadJson( string[] args, TextReader input )
+	static List<string[]> ReadScript( string source, TextReader input )
 	{
-		if ( args.Length < 5 || args[3] != "--json" )
-			throw new CliException( "Expected --json <file or ->" );
 		try
 		{
-			return JObject.Parse( args[4] == "-" ? input.ReadToEnd() : File.ReadAllText( args[4] ) );
+			var script = JArray.Parse( source == "-" ? input.ReadToEnd() : File.ReadAllText( source ) );
+			return script.Select( step => step is JArray parts && parts.Count > 0
+				? parts.Select( p => p.Type == JTokenType.String ? p.Value<string>()! : p.ToString( Formatting.None ) ).ToArray()
+				: throw new CliException( "Each step is a list such as [\"add\",\"trigger\",\"name\"]" ) ).ToList();
+		}
+		catch ( Exception e ) when ( e is JsonException or IOException )
+		{
+			throw new CliException( "Could not read the script: " + e.Message );
+		}
+	}
+
+	/// <summary>Runs one step against the loaded scenario. True if it changed something.</summary>
+	static bool Execute( Scenario s, string[] op, TextReader input, TextWriter output )
+	{
+		string Arg( int i, string what ) => i < op.Length ? op[i] : throw new CliException( $"Missing {what}. Run yj help." );
+		var command = op[0];
+
+		if ( command == "check" )
+		{
+			Check( s, output );
+			return false;
+		}
+		if ( command == "list" )
+		{
+			List( s, Arg( 1, "what to list" ), output );
+			return false;
+		}
+		if ( command == "refs" )
+		{
+			var refKind = Arg( 1, "event or trigger" ) switch
+			{
+				"event" => RefKind.Event,
+				"trigger" => RefKind.Trigger,
+				_ => throw new CliException( "refs works on event or trigger" ),
+			};
+			var owners = References.To( s, refKind, Arg( 2, "name" ) );
+			output.WriteLine( owners.Count == 0 ? "Nothing refers to it" : string.Join( Environment.NewLine, owners ) );
+			return false;
+		}
+
+		var kind = Arg( 1, "kind" );
+		return kind == "event"
+			? EventCommands.Run( command, op, s, input, output )
+			: ScenarioItems.Run( command, kind, op, s, input, output );
+	}
+
+	/// <summary>Reads the object after the kind: <c>--json &lt;file or -&gt;</c>, or the JSON itself.</summary>
+	public static JObject ReadJson( string[] op, TextReader input )
+	{
+		try
+		{
+			if ( op.Length > 2 && op[2].TrimStart().StartsWith( '{' ) )
+				return JObject.Parse( op[2] );
+			if ( op.Length > 3 && op[2] == "--json" )
+				return JObject.Parse( op[3] == "-" ? input.ReadToEnd() : File.ReadAllText( op[3] ) );
+			throw new CliException( "Expected --json <file or ->" );
 		}
 		catch ( Exception e ) when ( e is JsonException or IOException )
 		{
@@ -174,67 +206,36 @@ public static class Commands
 			throw new CliException( $"No trigger named \"{trigger}\". Add it first: yj add <file> trigger \"{trigger}\"" );
 	}
 
-	static IInteraction Find( Scenario s, string name ) =>
-		s.interactionObserver.FirstOrDefault( i => i.dataName == name && name != "None" )
-		?? throw new CliException( $"No event named \"{name}\". Run: yj list <file> events" );
-
-	static InteractionBase Editable( IInteraction interaction ) =>
-		EventFields.Types.Values.Contains( interaction.GetType() )
-			? (InteractionBase)interaction
-			: throw new CliException( $"{interaction.interactionType} events cannot be changed by this tool yet" );
-
-	static InteractionBase Add( Scenario s, JObject fields )
+	/// <summary>field=value arguments as an object.</summary>
+	public static JObject Pairs( IEnumerable<string> pairs )
 	{
-		var typeName = (string?)fields["interactionType"];
-		if ( typeName == null || !EventFields.Types.TryGetValue( typeName, out var type ) )
-			throw new CliException( "interactionType must be one of: " + string.Join( ", ", EventFields.Types.Keys ) );
-		var name = (string?)fields["dataName"];
-		if ( string.IsNullOrWhiteSpace( name ) || name == "None" )
-			throw new CliException( "dataName is required" );
-		if ( s.interactionObserver.Any( i => i.dataName == name ) )
-			throw new CliException( $"An event named \"{name}\" already exists" );
-
-		var interaction = (InteractionBase)Activator.CreateInstance( type, name )!;
-		var rest = (JObject)fields.DeepClone();
-		rest.Remove( "interactionType" );
-		Apply( s, interaction, rest );
-		s.AddInteraction( (IInteraction)interaction );
-		return interaction;
-	}
-
-	/// <summary>Every field is validated before the scenario is saved, so a bad one changes nothing.</summary>
-	static void Apply( Scenario s, InteractionBase target, JObject changes )
-	{
-		var properties = EventFields.Of( target.GetType() ).ToDictionary( p => p.Name );
-		foreach ( var change in changes.Properties() )
+		var changes = new JObject();
+		foreach ( var pair in pairs )
 		{
-			if ( !properties.TryGetValue( change.Name, out var property ) )
-				throw new CliException( $"Unknown field \"{change.Name}\". Fields: {string.Join( ", ", properties.Keys )}" );
-			EventFields.Write( target, property, change.Value );
-
-			if ( EventFields.TriggerFields.Contains( change.Name ) )
-				RequireTrigger( s, (string)property.GetValue( target )! );
+			var split = pair.IndexOf( '=' );
+			if ( split < 1 )
+				throw new CliException( $"Expected field=value, got \"{pair}\"" );
+			changes[pair[..split]] = pair[(split + 1)..];
 		}
-
-		if ( target is TextInteraction { hasActivated: true } and not { isTokenInteraction: true, isPersistent: true } )
-			throw new CliException( "hasActivated needs a persistent token: set isTokenInteraction and isPersistent too" );
-		if ( target.isTokenInteraction && target.triggerName != "None" )
-			throw new CliException( "A token event is started by its token, so triggerName must be None" );
-		if ( target.isTokenInteraction && target.tokenType is TokenType.None or TokenType.Start )
-			throw new CliException( "A token event needs a tokenType other than None or Start" );
+		return changes.HasValues ? changes : throw new CliException( "Nothing to set" );
 	}
 
-	static JObject Describe( IInteraction interaction )
+	/// <summary>
+	/// Runs an edit the way the editor's dialogs do, so that translations of changed or renamed text
+	/// are re-keyed and marked for review.
+	/// </summary>
+	public static void Tracked( Scenario s, object item, Action edit )
 	{
-		var result = new JObject
+		if ( item is not Translatable t )
 		{
-			["dataName"] = interaction.dataName,
-			["interactionType"] = interaction.interactionType.ToString(),
-		};
-		foreach ( var property in EventFields.Of( interaction.GetType() ) )
-			if ( property.Name != "dataName" )
-				result[property.Name] = EventFields.Read( interaction, property );
-		return result;
+			edit();
+			return;
+		}
+		var values = t.CaptureStartingValues();
+		var prefix = t.TranslationKeyPrefix();
+		var keyName = t.TranslationKeyName();
+		edit();
+		t.ApplyTranslationUpdatesAfterEditorDialog( s.translationObserver, values, prefix, keyName );
 	}
 
 	static void Schema( string? typeName, TextWriter output )
@@ -260,7 +261,7 @@ public static class Commands
 			return;
 		}
 		if ( !EventFields.Types.TryGetValue( typeName, out var type ) )
-			throw new CliException( "No schema for \"" + typeName + "\" yet" );
+			throw new CliException( "No schema for \"" + typeName + "\"" );
 		var defaults = Activator.CreateInstance( type, "name" )!;
 		foreach ( var property in EventFields.Of( type ) )
 		{
@@ -270,6 +271,10 @@ public static class Commands
 			output.WriteLine( $"{property.Name}  ({EventFields.TypeName( property.PropertyType )}; default {fallback})" );
 			output.WriteLine( "    " + EventFields.Descriptions.GetValueOrDefault( property.Name, "" ) );
 		}
+		foreach ( var field in ListFields.Of( type ) )
+			output.WriteLine( $"{field.Name}  (list)\n    {EventFields.Descriptions[field.Name]}" );
+		if ( type == typeof( ThreatInteraction ) )
+			output.WriteLine( "    Group settings: enemy, name, count (1-3), easy, normal, hard, ranged, modifiers, " + string.Join( ", ", ListFields.GroupNumbers.Keys ) );
 	}
 
 	static void List( Scenario s, string what, TextWriter output )
@@ -289,6 +294,7 @@ public static class Commands
 			"threats" => s.threatObserver.Select( t => $"{t.threshold} of {s.threatMax}: {t.triggerName}" ),
 			"resolutions" => s.resolutionObserver.Where( r => !r.isEmpty ).Select( r =>
 				$"{r.dataName}  [on: {r.triggerName}; {(s.scenarioEndStatus.GetValueOrDefault( r.dataName ) ? "success" : "failure")}]" ),
+			"modifiers" => s.monsterModifierObserver.Select( m => $"{m.name}  [health {m.health}, armor {m.armor}, sorcery {m.sorcery}, damage {m.damage}, fear {m.fear}]" ),
 			_ => throw new CliException( $"Cannot list \"{what}\"" ),
 		};
 		foreach ( var line in lines )

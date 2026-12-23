@@ -14,12 +14,24 @@ namespace JiMEditor.Cli;
 public static class EventFields
 {
 	/// <summary>Set by the tool, not by the author.</summary>
-	public static readonly string[] Managed = ["GUID", "interactionType", "isEmpty", "hasActivated"];
+	public static readonly string[] Managed = ["GUID", "interactionType", "isEmpty", "hasActivated", "replaceWithGUID"];
 
 	public static readonly Dictionary<string, Type> Types = new( StringComparer.OrdinalIgnoreCase )
 	{
 		["Text"] = typeof( TextInteraction ),
 		["StatTest"] = typeof( TestInteraction ),
+		["Threat"] = typeof( ThreatInteraction ),
+		["Decision"] = typeof( DecisionInteraction ),
+		["Dialog"] = typeof( DialogInteraction ),
+		["Branch"] = typeof( BranchInteraction ),
+		["MultiEvent"] = typeof( MultiEventInteraction ),
+		["Conditional"] = typeof( ConditionalInteraction ),
+		["Persistent"] = typeof( PersistentTokenInteraction ),
+		["Replace"] = typeof( ReplaceTokenInteraction ),
+		["Reward"] = typeof( RewardInteraction ),
+		["Item"] = typeof( ItemInteraction ),
+		["Title"] = typeof( TitleInteraction ),
+		["Corruption"] = typeof( CorruptionInteraction ),
 	};
 
 	public static readonly Dictionary<string, string> Descriptions = new()
@@ -57,6 +69,76 @@ public static class EventFields
 		["failThreat"] = "Threat added on failure.",
 
 		["hasActivated"] = "Persistent tokens only. true: clicking the token skips the button, flavor and event text and shows persistentText.",
+
+		// Threat events
+		["basePoolPoints"] = "Points spent on a random enemy pool. 0 with only scripted groups.",
+		["difficultyBias"] = "Which enemies the random pool favours.",
+		["enemies"] = "Enemy types the random pool may use. See: yj catalog monsters",
+		["groups"] = "Scripted enemy groups, a list such as [{\"enemy\":\"OrcHunter\",\"count\":2}].",
+		["triggerDefeatedName"] = "Trigger fired when all the enemies are defeated.",
+
+		// Decision and dialog
+		["choice1"] = "First choice.",
+		["choice2"] = "Second choice.",
+		["choice3"] = "Third choice.",
+		["isThreeChoices"] = "true: offer the third choice.",
+		["choice1Trigger"] = "Trigger fired by the first choice.",
+		["choice2Trigger"] = "Trigger fired by the second choice.",
+		["choice3Trigger"] = "Trigger fired by the third choice.",
+		["c1Text"] = "Reply shown for the first choice.",
+		["c2Text"] = "Reply shown for the second choice.",
+		["c3Text"] = "Reply shown for the third choice.",
+		["c1Trigger"] = "Trigger fired by the first choice.",
+		["c2Trigger"] = "Trigger fired by the second choice.",
+		["c3Trigger"] = "Trigger fired by the third choice.",
+
+		// Branch, multi-event, conditional
+		["branchTestEvent"] = "true: run an event depending on the result; false: fire a trigger.",
+		["triggerTest"] = "Trigger whose state is checked.",
+		["triggerIsSet"] = "Event run if triggerTest has fired.",
+		["triggerNotSet"] = "Event run if triggerTest has not fired.",
+		["triggerIsSetTrigger"] = "Trigger fired if triggerTest has fired.",
+		["triggerNotSetTrigger"] = "Trigger fired if triggerTest has not fired.",
+		["eventList"] = "Events to run (list or comma separated).",
+		["triggerList"] = "Triggers (list or comma separated): to fire for MultiEvent, to watch for Conditional.",
+		["usingTriggers"] = "true: fire triggerList; false: run eventList.",
+		["isSilent"] = "true: show no text of its own.",
+		["finishedTrigger"] = "Trigger fired once the condition is met.",
+		["triggersRequiredCount"] = "How many of triggerList must fire. 0 means all.",
+
+		// Persistent and replace
+		["eventToActivate"] = "Token event run each time the token is used.",
+		["alternativeTextTrigger"] = "Once this trigger has fired, show alternativeBookData instead.",
+		["alternativeBookData"] = "Text shown after alternativeTextTrigger.",
+		["eventToReplace"] = "Token event whose token is swapped out.",
+		["replaceWithEvent"] = "Token event whose token takes its place.",
+		["noText"] = "true: swap silently.",
+
+		// Rewards
+		["rewardLore"] = "Lore given when the event resolves.",
+		["rewardXP"] = "XP given when the event resolves.",
+		["items"] = "Items given, by id or name. See: yj catalog items",
+		["titles"] = "Titles given, by id or name. See: yj catalog titles",
+		["randomizedItemsCount"] = "Give this many, picked at random from items. 0 gives all.",
+		["randomizedTitlesCount"] = "Give this many, picked at random from titles. 0 gives all.",
+		["fallbackTrigger"] = "Trigger fired if the reward cannot be given.",
+		["loreFallback"] = "Lore given instead.",
+		["xpFallback"] = "XP given instead.",
+		["threatFallback"] = "Threat added instead.",
+		["instructionText"] = "Instructions shown with the corruption.",
+		["corruption"] = "Amount of corruption.",
+		["corruptionTarget"] = "Who receives it.",
+
+		// Scenario settings
+		["scenarioVersion"] = "Your version number for the scenario.",
+		["projectType"] = "Standalone or Campaign.",
+		["loreStartValue"] = "Lore at the start.",
+		["xpStartValue"] = "XP at the start.",
+		["ignoreTokenLimits"] = "true: allow more tokens than a tile has spaces.",
+		["useTileGraphics"] = "true: the editor draws tile artwork.",
+		["initialScout"] = "Cards scouted at the start.",
+		["subsequentScout"] = "Cards scouted later.",
+		["lastStandFailedResolution"] = "Name of the ending used when a last stand fails.",
 
 		// Tile blocks
 		["flavorBookData"] = "Text shown when the block appears.",
@@ -96,7 +178,9 @@ public static class EventFields
 		["objective"] = (typeof( Objective ), ["dataName", "objectiveReminder", "textBookData", "skipSummary", "triggeredByName",
 			"triggerName", "nextTrigger", "loreReward", "xpReward", "threatReward"]),
 		["scenario"] = (typeof( Scenario ), ["scenarioName", "introBookData", "specialInstructions", "objectiveName", "threatMax",
-			"threatNotUsed", "shadowFear", "loreReward", "xpReward"]),
+			"threatNotUsed", "shadowFear", "loreReward", "xpReward",
+			"scenarioVersion", "projectType", "loreStartValue", "xpStartValue", "ignoreTokenLimits", "useTileGraphics",
+			"initialScout", "subsequentScout", "lastStandFailedResolution"]),
 		["resolution"] = (typeof( TextBookData ), ["pages", "triggerName"]),
 	};
 
@@ -119,21 +203,36 @@ public static class EventFields
 	}
 
 	public static readonly string[] TriggerFields = ["triggerName", "triggerAfterName", "successTrigger", "failTrigger",
-		"triggeredBy", "exploreTrigger", "exploredAllTilesTrigger", "triggeredByName", "nextTrigger"];
+		"triggeredBy", "exploreTrigger", "exploredAllTilesTrigger", "triggeredByName", "nextTrigger",
+		"triggerDefeatedName", "choice1Trigger", "choice2Trigger", "choice3Trigger", "c1Trigger", "c2Trigger", "c3Trigger",
+		"triggerTest", "triggerIsSetTrigger", "triggerNotSetTrigger", "finishedTrigger", "triggerList",
+		"alternativeTextTrigger", "fallbackTrigger"];
+
+	/// <summary>Fields that name another event.</summary>
+	public static readonly string[] EventNameFields = ["triggerIsSet", "triggerNotSet", "eventList",
+		"eventToActivate", "eventToReplace", "replaceWithEvent"];
+
+	/// <summary>Saved properties offered under a friendlier name, see <see cref="ListFields"/>.</summary>
+	public static readonly string[] Replaced = ["includedEnemies", "monsterCollection", "itemList", "titleList"];
 
 	public static IEnumerable<PropertyInfo> Of( Type type ) =>
 		type.GetProperties( BindingFlags.Public | BindingFlags.Instance )
 			.Where( p => p.CanRead && p.CanWrite
 				// hasActivated is normally runtime state, but on Text events the editor offers it as an option
 				&& (!Managed.Contains( p.Name ) || p.Name == "hasActivated" && type == typeof( TextInteraction ))
+				&& !Replaced.Contains( p.Name )
+				&& !(p.Name == "isTokenInteraction" && type == typeof( PersistentTokenInteraction ))
 				&& p.GetCustomAttribute<Newtonsoft.Json.JsonIgnoreAttribute>() == null
 				&& !p.Name.StartsWith( "translation" ) )
+			// Overridden or re-declared properties show up twice; keep the most derived one.
+			.GroupBy( p => p.Name ).Select( g => g.First() )
 			.OrderBy( p => p.Name != "dataName" ).ThenBy( p => p.Name );
 
 	public static string TypeName( Type type ) =>
 		type == typeof( TextBookData ) ? "text"
 		: type == typeof( bool ) ? "true/false"
 		: type == typeof( int ) ? "number"
+		: type == typeof( System.Collections.ObjectModel.ObservableCollection<string> ) ? "list of names"
 		: type.IsEnum ? "one of: " + string.Join( ", ", Enum.GetNames( type ) )
 		: "string";
 
@@ -146,6 +245,7 @@ public static class EventFields
 			TextBookData book => book.pages.Count == 1 ? book.pages[0] : new JArray( book.pages ),
 			List<string> pages => pages.Count == 1 ? pages[0] : new JArray( pages ),
 			Enum e => e.ToString(),
+			System.Collections.ObjectModel.ObservableCollection<string> names => new JArray( names ),
 			_ => JToken.FromObject( value ),
 		};
 	}
@@ -155,7 +255,15 @@ public static class EventFields
 		var type = property.PropertyType;
 		CliException Bad() => new( $"{property.Name} must be {TypeName( type )}, not {value.ToString( Newtonsoft.Json.Formatting.None )}" );
 
-		if ( type == typeof( List<string> ) )
+		if ( type == typeof( System.Collections.ObjectModel.ObservableCollection<string> ) )
+		{
+			var names = Names( property.Name, value );
+			var list = (System.Collections.ObjectModel.ObservableCollection<string>)property.GetValue( target )!;
+			list.Clear();
+			foreach ( var name in names )
+				list.Add( name );
+		}
+		else if ( type == typeof( List<string> ) )
 		{
 			if ( value.Type != JTokenType.String )
 				throw new CliException( $"{property.Name} must be a string" );
@@ -196,5 +304,21 @@ public static class EventFields
 		}
 		else
 			throw new CliException( $"{property.Name} cannot be set by this tool yet" );
+	}
+
+	/// <summary>A list of names, given as a JSON array or as "a,b,c".</summary>
+	public static List<string> Names( string field, JToken value )
+	{
+		if ( value.Type == JTokenType.String )
+		{
+			var text = value.Value<string>()!.Trim();
+			if ( !text.StartsWith( '[' ) )
+				return text.Split( ',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries ).ToList();
+			try { value = JArray.Parse( text ); }
+			catch ( Newtonsoft.Json.JsonException ) { throw new CliException( $"{field} is not a valid list" ); }
+		}
+		if ( value is not JArray array )
+			throw new CliException( $"{field} must be a list" );
+		return array.Select( v => v.ToString() ).ToList();
 	}
 }

@@ -139,10 +139,15 @@ Cumulative tests cannot fail for good, so do not hang a consequence on their fai
 Threat rises each shadow phase by 2 per hero, plus 1 per unexplored tile (except on Adventure
 difficulty) and 1 per threat token.
 
-- List thresholds in ascending order. Each fires a trigger or event once.
-- **Reaching the maximum does not end the game by itself.** The game ends only when a resolution's trigger
-  fires, so put a last threshold at the maximum that fires a failure ending, or make the final wave deadly.
-- "Don't use threat" removes the clock.
+- Each threshold runs one **event** that is not a token event. Each happens once.
+- **Reaching the maximum does not end the game by itself.** The game ends only when an ending's trigger
+  fires. Make the last threshold run an event whose `triggerAfterName` is "Scenario Failed", or make the
+  final wave deadly.
+- "Don't use threat" (`threatNotUsed`) removes the clock.
+
+**Fights** are Threat events. `groups` are enemies you choose; `enemies` with `basePoolPoints` lets the app
+pick from those types up to that many points. Both can be used together. `triggerDefeatedName` fires when
+every group is beaten.
 
 ## 9. Collections
 
@@ -175,38 +180,38 @@ Measured from the sample scenarios, not rules of the game:
 
 ## 11. Working with the tool
 
-```
-yj new story.jime --name "The Barrow Road"
-yj list story.jime events
-yj add story.jime trigger "tracks found"
-yj add story.jime event --json camp.json
-yj get story.jime event "Broken camp"
-yj set story.jime event "Broken camp" successValue=3
-yj check story.jime
+A new scenario already has a Start block, a first objective, three endings and a Starting Position event.
+Things must exist before they are referred to, so a good order is: scenario settings, triggers,
+objectives, events (those referred to by other events first), threat, tiles and tokens, ending texts.
+
+Put the steps in one script and run `yj apply story.jime story.json`. Nothing is saved unless every
+step works.
+
+```json
+[
+  ["set", "scenario", "introBookData=A ranger is missing.", "objectiveName=Default Objective"],
+  ["add", "trigger", "ranger found"],
+  ["set", "objective", "Default Objective", "objectiveReminder=Find the ranger",
+   "textBookData=Search the road.", "triggerName=ranger found", "nextTrigger=Scenario Succeeded"],
+  ["add", "event", { "dataName": "Broken camp", "interactionType": "Text", "isTokenInteraction": true,
+    "textBookData": "A broken camp.", "eventBookData": "The ranger is here.", "triggerAfterName": "ranger found" }],
+  ["add", "event", { "dataName": "Ambush", "interactionType": "Threat", "eventBookData": "Orcs!",
+    "groups": [{ "enemy": "OrcHunter", "count": 2 }] }],
+  ["add", "threat", "30", "Ambush"],
+  ["add", "tile", "Start", "200A"],
+  ["add", "tile", "Start", "300A"],
+  ["add", "token", "Start", "200A", "Starting Position"],
+  ["add", "token", "Start", "300A", "Broken camp"],
+  ["set", "resolution", "Default Success Resolution", "pages=You bring the ranger home."]
+]
 ```
 
-A new scenario already has a Start block, a first objective, three endings and a Starting Position
-event. A workable order:
-
-```
-yj set story.jime scenario introBookData="..." objectiveName="Default Objective"
-yj add story.jime trigger "ranger found"
-yj set story.jime objective "Default Objective" objectiveReminder="..." textBookData="..." triggerName="ranger found" nextTrigger="Scenario Succeeded"
-yj add story.jime event --json camp.json
-yj add story.jime tile Start 200A
-yj add story.jime tile Start 300A
-yj add story.jime token Start 200A "Starting Position"
-yj add story.jime token Start 300A "Broken camp"
-yj add story.jime block --json hill.json          {"dataName":"Hill","triggeredBy":"...","tiles":["208A","101A"]}
-yj set story.jime resolution "Default Success Resolution" pages="..."
-yj check story.jime
-```
+Then `yj check story.jime`. To revise, use `get`, `set`, `rename`, `remove` and `refs` (what refers to an
+event or trigger). `yj help` lists every command and `yj schema <type>` every field.
 
 - The tool lays out tiles in fixed blocks so that they touch without overlapping, and picks token
   positions. Open the file in the editor to adjust the shape of the map or move tokens.
 - Each block is laid out on its own; the app decides where a new block attaches.
 - A new random-group event (`GRP1`) is placed by any block that uses that group.
 
-The tool cannot yet edit threat thresholds, event types other than Text and StatTest, battle maps,
-campaigns, or add new resolutions, and it cannot rename or delete events and triggers. Use the editor
-for those.
+Not in the tool yet: battle maps, campaigns, custom enemy activations and modifiers, and translations.

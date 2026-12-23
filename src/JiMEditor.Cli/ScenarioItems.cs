@@ -13,49 +13,118 @@ static class ScenarioItems
 {
 	const int MaxTilesPerBlock = 5; // the editor's limit
 
-	public static int Run( string command, string kind, string[] args, Scenario s, string file, TextReader input, TextWriter output )
+	public static bool Run( string command, string kind, string[] op, Scenario s, TextReader input, TextWriter output )
 	{
-		string Arg( int i, string what ) => i < args.Length ? args[i] : throw new CliException( $"Missing {what}. Run yj help." );
+		string Arg( int i, string what ) => i < op.Length ? op[i] : throw new CliException( $"Missing {what}. Run yj help." );
+		var force = op.Contains( "--force" );
 		string done;
 
 		switch ( command, kind )
 		{
 			case ("get", "block" or "objective" or "resolution"):
-				output.WriteLine( Describe( kind, Find( s, kind, Arg( 3, "name" ) ) ).ToString() );
-				return 0;
+				var shown = Find( s, kind, Arg( 2, "name" ) );
+				var described = Describe( kind, shown );
+				if ( shown is TextBookData ending )
+					described["success"] = s.scenarioEndStatus.GetValueOrDefault( ending.dataName );
+				output.WriteLine( described.ToString() );
+				return false;
 			case ("get", "scenario"):
 				var settings = Describe( kind, s );
 				settings["collections"] = string.Join( ", ", s.collectionObserver.Select( c => c.Name ) );
 				output.WriteLine( settings.ToString() );
-				return 0;
+				return false;
 
+			case ("add", "trigger"):
+				var trigger = Arg( 2, "trigger name" );
+				if ( trigger == "None" || !s.AddTrigger( trigger, op.Contains( "--multi" ) ) )
+					throw new CliException( $"Trigger \"{trigger}\" already exists" );
+				s.triggersObserver.Last().isCampaignTrigger = op.Contains( "--campaign" );
+				done = $"Added trigger \"{trigger}\"";
+				break;
 			case ("add", "block"):
-				done = $"Added tile block \"{AddBlock( s, Commands.ReadJson( args, input ) ).dataName}\"";
+				done = $"Added tile block \"{AddBlock( s, Commands.ReadJson( op, input ) ).dataName}\"";
 				break;
 			case ("add", "objective"):
-				done = $"Added objective \"{AddObjective( s, Commands.ReadJson( args, input ) ).dataName}\"";
+				done = $"Added objective \"{AddObjective( s, Commands.ReadJson( op, input ) ).dataName}\"";
+				break;
+			case ("add", "resolution"):
+				done = $"Added ending \"{AddResolution( s, Commands.ReadJson( op, input ) ).dataName}\"";
 				break;
 			case ("add", "tile"):
-				done = AddTile( s, Block( s, Arg( 3, "block" ) ), Arg( 4, "tile such as 208A" ) );
+				done = AddTile( s, Block( s, Arg( 2, "block" ) ), Arg( 3, "tile such as 208A" ) );
 				break;
 			case ("add", "token"):
-				var option = Array.IndexOf( args, "--triggered-by" );
-				done = AddToken( s, Block( s, Arg( 3, "block" ) ), Arg( 4, "tile" ), Arg( 5, "event name" ),
+				var option = Array.IndexOf( op, "--triggered-by" );
+				done = AddToken( s, Block( s, Arg( 2, "block" ) ), Arg( 3, "tile" ), Arg( 4, "event name" ),
 					option < 0 ? "None" : Arg( option + 1, "trigger" ) );
+				break;
+			case ("add", "threat"):
+				var threshold = Threshold( s, Arg( 2, "threshold" ) );
+				var threat = new Threat( ThreatName( s ), threshold ) { triggerName = ThreatEvent( s, Arg( 3, "event name" ) ) };
+				s.threatObserver.Add( threat );
+				SortThreats( s );
+				done = $"Added threat threshold {threshold}";
 				break;
 
 			case ("set", "block" or "objective" or "resolution"):
-				var item = Find( s, kind, Arg( 3, "name" ) );
-				Apply( s, kind, item, Pairs( args.Skip( 4 ) ) );
+				var item = Find( s, kind, Arg( 2, "name" ) );
+				var changes = Commands.Pairs( op.Skip( 3 ) );
+				if ( item is TextBookData resolution && changes["success"] is { } success )
+				{
+					s.scenarioEndStatus[resolution.dataName] = Flag( "success", success.ToString() );
+					changes.Remove( "success" );
+				}
+				Commands.Tracked( s, item, () => Apply( s, kind, item, changes ) );
 				done = "Updated";
 				break;
 			case ("set", "scenario"):
-				Apply( s, kind, s, Pairs( args.Skip( 3 ) ) );
+				var values = Commands.Pairs( op.Skip( 2 ) );
+				Commands.Tracked( s, s, () => Apply( s, kind, s, values ) );
 				done = "Updated scenario";
 				break;
+			case ("set", "trigger"):
+				var flags = Trigger( s, Arg( 2, "name" ) );
+				foreach ( var (key, value) in Commands.Pairs( op.Skip( 3 ) ) )
+					switch ( key )
+					{
+						case "multi": flags.isMultiTrigger = Flag( key, value!.ToString() ); break;
+						case "campaign": flags.isCampaignTrigger = Flag( key, value!.ToString() ); break;
+						default: throw new CliException( "A trigger has multi and campaign; use yj rename for its name" );
+					}
+				done = "Updated trigger";
+				break;
+			case ("set", "token"):
+				SetToken( s, Tile( Block( s, Arg( 2, "block" ) ), Arg( 3, "tile" ) ), Arg( 4, "event name" ), Commands.Pairs( op.Skip( 5 ) ) );
+				done = "Updated token";
+				break;
+			case ("set", "threat"):
+				var changing = Threat( s, Arg( 2, "threshold" ) );
+				foreach ( var (key, value) in Commands.Pairs( op.Skip( 3 ) ) )
+					switch ( key )
+					{
+						case "event": changing.triggerName = ThreatEvent( s, value!.ToString() ); break;
+						case "threshold": changing.threshold = Threshold( s, value!.ToString() ); break;
+						default: throw new CliException( "A threat has event and threshold" );
+					}
+				SortThreats( s );
+				done = "Updated threat";
+				break;
 
+			case ("rename", _):
+				done = Rename( s, kind, Arg( 2, "old name" ), Arg( 3, "new name" ) );
+				break;
+
+			case ("remove", "trigger"):
+				var gone = Trigger( s, Arg( 2, "name" ) );
+				var users = References.To( s, RefKind.Trigger, gone.dataName );
+				if ( users.Count > 0 && !force )
+					throw new CliException( $"\"{gone.dataName}\" is used by {string.Join( ", ", users )}. Add --force to remove it and those links" );
+				References.Replace( s, RefKind.Trigger, gone.dataName, null );
+				s.triggersObserver.Remove( gone );
+				done = "Removed trigger";
+				break;
 			case ("remove", "block"):
-				var block = Block( s, Arg( 3, "block" ) );
+				var block = Block( s, Arg( 2, "block" ) );
 				if ( block.dataName == "Start" )
 					throw new CliException( "The Start block cannot be removed" );
 				foreach ( var t in block.tileObserver.OfType<BaseTile>() )
@@ -64,36 +133,182 @@ static class ScenarioItems
 				done = "Removed tile block";
 				break;
 			case ("remove", "objective"):
-				var objective = (Objective)Find( s, kind, Arg( 3, "name" ) );
+				var objective = (Objective)Find( s, kind, Arg( 2, "name" ) );
 				s.objectiveObserver.Remove( objective );
 				if ( s.objectiveName == objective.dataName )
 					s.objectiveName = "None";
 				done = "Removed objective";
 				break;
+			case ("remove", "resolution"):
+				var removed = (TextBookData)Find( s, kind, Arg( 2, "name" ) );
+				if ( s.lastStandFailedResolution == removed.dataName )
+					throw new CliException( "This is the Last Stand Failed ending. Pick another first: yj set <file> scenario lastStandFailedResolution=..." );
+				s.resolutionObserver.Remove( removed );
+				s.scenarioEndStatus.Remove( removed.dataName );
+				done = "Removed ending";
+				break;
 			case ("remove", "tile"):
-				var from = Block( s, Arg( 3, "block" ) );
-				var tile = Tile( from, Arg( 4, "tile" ) );
+				var from = Block( s, Arg( 2, "block" ) );
+				var tile = Tile( from, Arg( 3, "tile" ) );
 				from.RemoveTile( tile );
 				s.globalTilePool.Add( tile.idNumber );
 				done = $"Removed tile {tile.idNumber}{tile.tileSide} and its tokens";
 				break;
 			case ("remove", "token"):
-				var host = Tile( Block( s, Arg( 3, "block" ) ), Arg( 4, "tile" ) );
-				var token = host.tokenList.FirstOrDefault( t => t.triggerName == Arg( 5, "event name" ) )
-					?? throw new CliException( "No such token on that tile" );
+				var host = Tile( Block( s, Arg( 2, "block" ) ), Arg( 3, "tile" ) );
+				var token = Token( host, Arg( 4, "event name" ) );
 				host.tokenList.Remove( token );
 				if ( token.tokenType == TokenType.Start )
 					host.isStartTile = false;
 				done = "Removed token";
 				break;
+			case ("remove", "threat"):
+				s.threatObserver.Remove( Threat( s, Arg( 2, "threshold" ) ) );
+				done = "Removed threat threshold";
+				break;
 
 			default:
-				throw new CliException( $"Cannot {command} \"{kind}\" yet" );
+				throw new CliException( $"Cannot {command} \"{kind}\"" );
 		}
 
-		ScenarioFile.Save( s, file );
 		output.WriteLine( done );
-		return 0;
+		return true;
+	}
+
+	static bool Flag( string name, string value ) =>
+		bool.TryParse( value, out var flag ) ? flag : throw new CliException( $"{name} must be true or false" );
+
+	static Trigger Trigger( Scenario s, string name ) =>
+		s.triggersObserver.FirstOrDefault( t => !t.isEmpty && t.dataName == name && name != "None" )
+		?? throw new CliException( $"No trigger named \"{name}\"" );
+
+	static Token Token( BaseTile tile, string eventName ) =>
+		tile.tokenList.FirstOrDefault( t => t.triggerName == eventName )
+		?? throw new CliException( $"No token for \"{eventName}\" on that tile" );
+
+	static void SetToken( Scenario s, BaseTile tile, string eventName, JObject changes )
+	{
+		var token = Token( tile, eventName );
+		var x = token.position.X;
+		var y = token.position.Y;
+		foreach ( var (key, value) in changes )
+		{
+			double Coordinate() => double.TryParse( value!.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var n ) && n is >= 0 and <= 462
+				? n : throw new CliException( $"{key} must be 0 to 462" );
+			switch ( key )
+			{
+				case "x": x = (float)Coordinate(); break;
+				case "y": y = (float)Coordinate(); break;
+				case "triggeredByName":
+					Commands.RequireTrigger( s, value!.ToString() );
+					token.triggeredByName = value!.ToString();
+					break;
+				default: throw new CliException( "A token has x, y and triggeredByName" );
+			}
+		}
+		token.position = new Vector2( x, y );
+	}
+
+	static int Threshold( Scenario s, string text )
+	{
+		if ( !int.TryParse( text, out var value ) || value < 1 || value > s.threatMax )
+			throw new CliException( $"A threshold is 1 to threatMax ({s.threatMax})" );
+		if ( s.threatObserver.Any( t => t.threshold == value ) )
+			throw new CliException( $"There is already a threshold at {value}" );
+		return value;
+	}
+
+	static Threat Threat( Scenario s, string threshold ) =>
+		s.threatObserver.FirstOrDefault( t => t.threshold.ToString() == threshold )
+		?? throw new CliException( $"No threshold at {threshold}. Run: yj list <file> threats" );
+
+	static string ThreatName( Scenario s )
+	{
+		var name = "Threat";
+		for ( var i = 2; s.threatObserver.Any( t => t.dataName == name ); i++ )
+			name = $"Threat {i}";
+		return name;
+	}
+
+	static string ThreatEvent( Scenario s, string name )
+	{
+		var found = s.interactionObserver.FirstOrDefault( i => i.dataName == name && name != "None" )
+			?? throw new CliException( $"No event named \"{name}\". A threshold runs an event" );
+		if ( found.isTokenInteraction || found is StartInteraction )
+			throw new CliException( "A threshold cannot run a token event" );
+		return name;
+	}
+
+	/// <summary>The app takes thresholds in the order saved.</summary>
+	static void SortThreats( Scenario s )
+	{
+		var sorted = s.threatObserver.OrderBy( t => t.threshold ).ToList();
+		for ( var i = 0; i < sorted.Count; i++ )
+			s.threatObserver[i] = sorted[i];
+	}
+
+	static string Rename( Scenario s, string kind, string oldName, string newName )
+	{
+		if ( string.IsNullOrWhiteSpace( newName ) || newName == "None" )
+			throw new CliException( "A name is required, and cannot be None" );
+		bool taken = kind switch
+		{
+			"trigger" => s.triggersObserver.Any( t => t.dataName == newName ),
+			"block" => s.chapterObserver.Any( c => c.dataName == newName ),
+			"objective" => s.objectiveObserver.Any( o => o.dataName == newName ),
+			"resolution" => s.resolutionObserver.Any( r => r.dataName == newName ),
+			_ => throw new CliException( $"Cannot rename a {kind}" ),
+		};
+		if ( taken )
+			throw new CliException( $"A {kind} named \"{newName}\" already exists" );
+
+		if ( kind == "trigger" )
+		{
+			var trigger = Trigger( s, oldName );
+			Commands.Tracked( s, trigger, () => trigger.dataName = newName );
+			References.Replace( s, RefKind.Trigger, oldName, newName );
+		}
+		else
+		{
+			var item = Find( s, kind, oldName );
+			if ( item is Chapter { dataName: "Start" } || item is Chapter && newName is "Start" or "Random" )
+				throw new CliException( "Start and Random are reserved block names" );
+			Commands.Tracked( s, item, () =>
+			{
+				switch ( item )
+				{
+					case Chapter c: c.dataName = newName; break;
+					case Objective o: o.dataName = newName; break;
+					case TextBookData r: r.dataName = newName; break;
+				}
+			} );
+			if ( kind == "objective" && s.objectiveName == oldName )
+				s.objectiveName = newName;
+			if ( kind == "resolution" )
+			{
+				if ( s.scenarioEndStatus.Remove( oldName, out var success ) )
+					s.scenarioEndStatus[newName] = success;
+				if ( s.lastStandFailedResolution == oldName )
+					s.lastStandFailedResolution = newName;
+			}
+		}
+		return $"Renamed \"{oldName}\" to \"{newName}\"";
+	}
+
+	static TextBookData AddResolution( Scenario s, JObject fields )
+	{
+		var name = (string?)fields["dataName"];
+		if ( string.IsNullOrWhiteSpace( name ) || name == "None" )
+			throw new CliException( "dataName is required" );
+		var success = Flag( "success", fields["success"]?.ToString() ?? "(missing)" );
+		var resolution = new TextBookData( name ) { pages = [""] };
+		var rest = (JObject)fields.DeepClone();
+		rest.Remove( "dataName" );
+		rest.Remove( "success" );
+		Apply( s, "resolution", resolution, rest );
+		if ( !s.AddResolution( resolution, success ) )
+			throw new CliException( $"An ending named \"{name}\" already exists" );
+		return resolution;
 	}
 
 	static object Find( Scenario s, string kind, string name ) => kind switch
@@ -217,19 +432,6 @@ static class ScenarioItems
 		return objective;
 	}
 
-	static JObject Pairs( IEnumerable<string> pairs )
-	{
-		var changes = new JObject();
-		foreach ( var pair in pairs )
-		{
-			var split = pair.IndexOf( '=' );
-			if ( split < 1 )
-				throw new CliException( $"Expected field=value, got \"{pair}\"" );
-			changes[pair[..split]] = pair[(split + 1)..];
-		}
-		return changes.HasValues ? changes : throw new CliException( "Nothing to set" );
-	}
-
 	static void Apply( Scenario s, string kind, object target, JObject changes )
 	{
 		var properties = EventFields.Of( kind ).ToDictionary( p => p.Name );
@@ -242,9 +444,8 @@ static class ScenarioItems
 			}
 			if ( !properties.TryGetValue( change.Name, out var property ) )
 				throw new CliException( $"Unknown field \"{change.Name}\". Fields: {string.Join( ", ", properties.Keys )}" );
-			if ( change.Name == "dataName" && property.GetValue( target ) is string current && current != (string?)change.Value
-				&& !(target is Chapter or Objective && (string?)change.Value is null) )
-				throw new CliException( "Renaming is not supported yet" );
+			if ( change.Name == "dataName" )
+				throw new CliException( "Use yj rename to change a name" );
 			EventFields.Write( target, property, change.Value );
 			if ( EventFields.TriggerFields.Contains( change.Name ) )
 				Commands.RequireTrigger( s, (string)property.GetValue( target )! );
@@ -262,6 +463,9 @@ static class ScenarioItems
 		}
 		if ( kind == "scenario" && s.objectiveName != "None" && !s.objectiveObserver.Any( o => o.dataName == s.objectiveName ) )
 			throw new CliException( $"No objective named \"{s.objectiveName}\"" );
+		if ( kind == "scenario" && changes.ContainsKey( "lastStandFailedResolution" )
+			&& !s.resolutionObserver.Any( r => r.dataName == s.lastStandFailedResolution ) )
+			throw new CliException( $"No ending named \"{s.lastStandFailedResolution}\"" );
 	}
 
 	static void SetCollections( Scenario s, string list )

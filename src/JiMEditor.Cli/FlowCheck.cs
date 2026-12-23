@@ -54,6 +54,7 @@ public static class FlowCheck
 
 		CheckMap( s, warnings );
 		CheckUnplacedEvents( s, warnings );
+		CheckThreats( s, warnings );
 
 		return warnings;
 	}
@@ -64,6 +65,21 @@ public static class FlowCheck
 		var startTiles = start?.tileObserver.OfType<HexTile>().ToList();
 		if ( startTiles is { Count: > 0 } && !startTiles.Any( t => t.isStartTile ) )
 			warnings.Add( "No tile in the Start block has the Starting Position." );
+	}
+
+	static void CheckThreats( Scenario s, List<string> warnings )
+	{
+		if ( !s.threatNotUsed )
+			foreach ( var threat in s.threatObserver )
+			{
+				var target = s.interactionObserver.FirstOrDefault( i => i.dataName == threat.triggerName );
+				if ( threat.triggerName != "None" && target is null or { isTokenInteraction: true }
+					&& !s.triggersObserver.Any( t => t.dataName == threat.triggerName ) )
+					warnings.Add( $"Threat threshold {threat.threshold} names \"{threat.triggerName}\", which it cannot run." );
+			}
+		foreach ( var fight in s.interactionObserver.OfType<ThreatInteraction>() )
+			if ( fight.monsterCollection.Count == 0 && !fight.includedEnemies.Any( on => on ) )
+				warnings.Add( $"Threat event \"{fight.dataName}\" has no enemy groups and no enemy types for a random pool." );
 	}
 
 	/// <summary>A token event that no token, group or other event refers to can never happen.</summary>
