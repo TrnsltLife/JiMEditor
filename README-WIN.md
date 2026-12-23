@@ -43,7 +43,8 @@ You can keep older SDKs installed; multiple versions coexist. Open a **new termi
 
 ```powershell
 dotnet restore JiMEditor-Avalonia.sln
-dotnet build src\JiMEditor.Avalonia\JiMEditor.Avalonia.csproj -c Debug
+dotnet build JiMEditor-Avalonia.sln -c Debug
+dotnet build JiMEditor-Avalonia.sln -c Release
 ```
 
 3. Run / debug: **Run and Debug** → select **JiMEditor.Avalonia** → Start (`F5`).  
@@ -53,9 +54,17 @@ dotnet build src\JiMEditor.Avalonia\JiMEditor.Avalonia.csproj -c Debug
 
 ```powershell
 dotnet run --project src\JiMEditor.Avalonia\JiMEditor.Avalonia.csproj
+dotnet run --project src\JiMEditor.Avalonia\JiMEditor.Avalonia.csproj -c Release
 ```
 
-Convenience scripts (from repo root): `build.bat`, `run.bat`.
+Convenience scripts (from repo root), matching the Mac `build.sh` / `run.sh` flags:
+
+```powershell
+.\build.bat              # Debug (default)
+.\build.bat --release    # Release
+.\run.bat
+.\run.bat --release
+```
 
 Cross-publish a Mac build from Windows (needs sibling `JiMEditor` assets):
 
@@ -68,19 +77,35 @@ That produces a folder you can copy to a Mac for smoke testing; see [README-MAC.
 
 ### Publish a Windows executable
 
-Self-contained folder you can copy elsewhere (includes .NET runtime):
+Creates a **self-contained single-file** Release exe you can copy elsewhere (the .NET runtime is inside the exe). You do **not** need `.\build.bat --release` first; publish builds Release as part of the command.
+
+The old WPF `JiME.exe` folder was small because Windows already had .NET Framework. This Avalonia app targets .NET 9, which is **not** preinstalled, so a normal publish dumps ~200 runtime files beside the exe. Single-file publish packs those into one exe (larger than the old 45 MB WPF exe, but one file for users).
+
+The shipped filename is **`Your Journey Editor v{version}.exe`**, using `Utils.appVersion` from `src/JiMEditor.Avalonia/JiME/Common/Common.cs` (same source as the Mac `.app` name). Example: `"0.50"` → `Your Journey Editor v0.50.exe`.
 
 ```powershell
-dotnet publish src\JiMEditor.Avalonia\JiMEditor.Avalonia.csproj -c Release -r win-x64 --self-contained true
+.\publish-win.bat              # single-file, this PC's arch (usually win-x64)
+.\publish-win.bat win-x64      # Intel/AMD 64-bit (most Windows PCs)
+.\publish-win.bat win-arm64    # ARM / Snapdragon / Copilot+ PCs
+.\publish-win.bat --folder     # exploded layout (runtime files beside the exe)
 ```
 
-Output:
+| RID | Who it's for | Folder |
+|-----|----------------|--------|
+| `win-x64` (typical default) | Intel and AMD PCs | `src\JiMEditor.Avalonia\bin\Release\net9.0\win-x64\publish\` |
+| `win-arm64` | Snapdragon / Copilot+ Windows | `src\JiMEditor.Avalonia\bin\Release\net9.0\win-arm64\publish\` |
 
-`src\JiMEditor.Avalonia\bin\Release\net9.0\win-x64\publish\`
+`win-x64` is **not** Intel-only — AMD is the same architecture. You only need `win-arm64` for ARM Windows devices. An x64 build usually still runs on ARM Windows via emulation.
 
-Run `JiMEditor.Avalonia.exe` from that folder. Use `-r win-arm64` on ARM Windows if needed.
+Ship / zip **`Your Journey Editor v{version}.exe`** from that folder. First launch may extract native libraries under `%TEMP%\.net` (normal for single-file).
 
-Framework-dependent (smaller; requires .NET 9 Desktop runtime installed on the machine):
+Equivalent:
+
+```powershell
+dotnet publish src\JiMEditor.Avalonia\JiMEditor.Avalonia.csproj -c Release -r win-x64 --self-contained true -p:UseAppHost=true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false
+```
+
+Framework-dependent (smaller; requires .NET 9 Desktop runtime on the target machine):
 
 ```powershell
 dotnet publish src\JiMEditor.Avalonia\JiMEditor.Avalonia.csproj -c Release -r win-x64 --self-contained false
