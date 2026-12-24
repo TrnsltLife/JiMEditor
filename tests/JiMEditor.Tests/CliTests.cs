@@ -162,6 +162,93 @@ public class CliTests
 		Assert.DoesNotContain( FlowCheck.Run( ScenarioFile.Load( file ) ), w => w.Contains( "\"Swap\"" ) );
 	} );
 
+	[Fact]
+	public void CustomBonusAndAttacks_SurviveSaveAndReload() => WithScenario( file =>
+	{
+		MustRun( file, """
+			[["add","modifier",{"dataName":"Barrow Chill","fear":1,"immuneStun":true}],
+			["add","attacks",{"dataName":"Claws","attacks":[{"text":"It claws at you.","damage":[1,2,3],"fear":[0,1,1],"negate":"agility"}]}],
+			["add","event",{"dataName":"Ambush","interactionType":"Threat","groups":[{"enemy":"OrcHunter","modifiers":["Barrow Chill"],"attacks":"Claws"}]}]]
+			""" );
+		var ambush = Run( "", "get", file, "event", "Ambush" ).Out;
+		Assert.Contains( "Barrow Chill", ambush );
+		Assert.Contains( "Claws", ambush );
+		Assert.Contains( "It claws at you.", Run( "", "get", file, "attacks", "Claws" ).Out );
+
+		Assert.Equal( 2, Run( "", "remove", file, "modifier", "Barrow Chill" ).Code );
+		Assert.Equal( 2, Run( "", "remove", file, "modifier", "Armored" ).Code );
+		Assert.Equal( 0, Run( "", "remove", file, "modifier", "Barrow Chill", "--force" ).Code );
+		Assert.Equal( 0, Run( "", "remove", file, "attacks", "Claws", "--force" ).Code );
+		Assert.DoesNotContain( "Claws", Run( "", "get", file, "event", "Ambush" ).Out );
+	} );
+
+	[Fact]
+	public void BattleMap_TakesSquareTilesAndTerrain() => WithScenario( file =>
+	{
+		File.Delete( file );
+		Assert.Equal( 0, Run( "", "new", file, "--name", "Skirmish", "--battle" ).Code );
+		MustRun( file, """
+			[["add","tile","Start","998A"],["add","tile","Start","999B"],
+			["add","token","Start","998A","Starting Position","--space","1,3"],
+			["add","token","Start","999B","Terrain: Wall","--at","-0.5,230","--angle","90"],
+			["add","token","Start","999B","Terrain: Wall","--space","2,2"],
+			["set","token","Start","999B","Terrain: Wall#2","x=100"]]
+			""" );
+		var scenario = ScenarioFile.Load( file );
+		var tiles = scenario.chapterObserver[0].tileObserver.OfType<BaseTile>().ToList();
+		Assert.False( scenario.scenarioTypeJourney );
+		Assert.Equal( 475, tiles[1].position.X );
+		Assert.Equal( 100, tiles[1].tokenList[1].position.X );
+		Assert.Equal( 90, tiles[1].tokenList[0].angle );
+		Assert.Empty( FlowCheck.Run( scenario ) );
+		Assert.Equal( 2, Run( "", "add", file, "tile", "Start", "200A" ).Code );
+	} );
+
+	[Fact]
+	public void Campaign_KeepsItsTriggersOutOfTheScenarios() => WithScenario( file =>
+	{
+		var folder = Path.GetDirectoryName( file )!;
+		var created = Run( "", "campaign", "new", Path.Combine( folder, "campaigns" ), "--name", "Long Road" );
+		Assert.True( created.Code == 0, created.Error );
+		var campaign = created.Out.Trim()["Created ".Length..];
+
+		Assert.Equal( 0, Run( "", "campaign", "add", campaign, file ).Code );
+		Assert.Equal( 0, Run( "", "campaign", "trigger", campaign, "add", "saved the elf" ).Code );
+		var copy = Path.Combine( Path.GetDirectoryName( campaign )!, "story.jime" );
+		MustRun( copy, """
+			[["add","event",{"dataName":"Thanks","interactionType":"Text","triggerName":"saved the elf [CMPN]"}]]
+			""" );
+		Assert.DoesNotContain( "isCampaignTrigger\": true", File.ReadAllText( copy ) );
+		Assert.Contains( "saved the elf [CMPN]", Run( "", "list", copy, "triggers" ).Out );
+		Assert.Equal( 2, Run( "", "campaign", "trigger", campaign, "remove", "saved the elf" ).Code );
+		Assert.Equal( 2, Run( "", "add", copy, "trigger", "x", "--campaign" ).Code );
+
+		Assert.Equal( 0, Run( "", "campaign", "package", campaign ).Code );
+		Assert.Single( Directory.GetFiles( Path.GetDirectoryName( campaign )!, "*.zip" ) );
+	} );
+
+	[Fact]
+	public void Translation_ExportsFillsInAndImports() => WithScenario( file =>
+	{
+		var table = Path.Combine( Path.GetDirectoryName( file )!, "de.json" );
+		MustRun( file, """
+			[["add","event",{"dataName":"Well","interactionType":"Text","eventBookData":"An old well."}]]
+			""" );
+		Assert.Equal( 0, Run( "", "translation", file, "export", "de", table ).Code );
+		var exported = JObject.Parse( File.ReadAllText( table ) );
+		var row = exported["translationItems"]!.First( i => (string?)i["original"] == "An old well." );
+		row["text"] = "Ein alter Brunnen.";
+		File.WriteAllText( table, exported.ToString() );
+
+		var imported = Run( "", "translation", file, "import", table );
+		Assert.True( imported.Code == 0, imported.Error );
+		Assert.Contains( "de (German)", Run( "", "translation", file, "list" ).Out );
+		Assert.DoesNotContain( "An old well.", Run( "", "translation", file, "export", "de", "--missing" ).Out );
+
+		MustRun( file, "[['set','event','Well','eventBookData=A deep well.']]" );
+		Assert.Contains( "Ein alter Brunnen.", Run( "", "translation", file, "export", "de", "--missing" ).Out );
+	} );
+
 	static void MustRun( string file, string script )
 	{
 		var result = Run( script.Replace( '\'', '"' ), "apply", file, "-" );

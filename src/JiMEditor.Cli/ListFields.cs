@@ -105,6 +105,7 @@ static class ListFields
 			["normal"] = m.isNormal,
 			["hard"] = m.isHard,
 			["modifiers"] = new JArray( m.modifierList.Select( x => x.name ) ),
+			["attacks"] = s.activationsObserver.FirstOrDefault( a => a.id == m.activationsId )?.dataName,
 		} ) );
 
 	static void WriteGroups( object target, Scenario s, JToken value )
@@ -149,15 +150,15 @@ static class ListFields
 				case "normal": m.isNormal = Flag(); break;
 				case "hard": m.isHard = Flag(); break;
 				case "ranged": m.isRanged = Flag(); m.defaultStats = false; break;
+				case "attacks": m.activationsId = CustomEnemies.AttackGroup( s, value!.ToString() ).id; break;
 				case "modifiers":
 					foreach ( var name in EventFields.Names( "modifiers", value! ) )
-						m.modifierList.Add( s.monsterModifierObserver.FirstOrDefault( x => name.Equals( x.name, StringComparison.OrdinalIgnoreCase ) )
-							?? throw new CliException( $"No enemy modifier \"{name}\". See: yj list <file> modifiers" ) );
+						m.modifierList.Add( CustomEnemies.Modifier( s, name ) );
 					m.updateElite();
 					break;
 				default:
 					if ( !GroupNumbers.TryGetValue( key, out var property ) )
-						throw new CliException( $"Unknown group setting \"{key}\". Settings: enemy, name, count, easy, normal, hard, ranged, modifiers, {string.Join( ", ", GroupNumbers.Keys )}" );
+						throw new CliException( $"Unknown group setting \"{key}\". Settings: enemy, name, count, easy, normal, hard, ranged, modifiers, attacks, {string.Join( ", ", GroupNumbers.Keys )}" );
 					typeof( Monster ).GetProperty( property )!.SetValue( m, Number() );
 					if ( key is not ("loreReward" or "randomModifiers") )
 						m.defaultStats = false;

@@ -21,7 +21,10 @@ public static class ScenarioFile
 		{
 			var fm = JsonConvert.DeserializeObject<FileManager>( File.ReadAllText( path ) )!;
 			fm.fileName = Path.GetFileName( path );
-			return Scenario.CreateInstance( fm );
+			var scenario = Scenario.CreateInstance( fm );
+			CustomEnemies.Hydrate( scenario );
+			CampaignCommands.AddCampaignTriggers( scenario, path );
+			return scenario;
 		}
 		catch ( Exception e )
 		{

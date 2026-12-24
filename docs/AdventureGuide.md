@@ -224,3 +224,38 @@ Things the app does that the field names do not say:
 - A Persistent event runs its `eventToActivate` (a token event that needs no token of its own).
 
 Not in the tool yet: battle maps, campaigns, custom enemy activations and modifiers, and translations.
+
+## Enemies of your own
+
+`yj add <file> modifier` makes an enemy bonus (more health, armor, fear, immunities). `yj add <file> attacks`
+makes a set of attack texts with damage and fear. Put them on an enemy group of a Threat event with
+`"modifiers":["..."]` and `"attacks":"..."`. See `yj schema modifier` and `yj schema attacks`.
+
+## Battle maps
+
+`yj new <file> --name "..." --battle` makes a battle map instead of a journey map. It uses only tiles 998 and 999
+(side A grass, side B dirt), placed side by side, each with 3 by 3 spaces. Everything on them is visible from the
+start. Walls, streams and other terrain are tokens of the built-in `Terrain: ...` events:
+
+```
+yj add <file> tile Start 998A
+yj add <file> token Start 998A "Starting Position" --space 1,3
+yj add <file> token Start 998A "Terrain: Wall" --at 160,175 --angle 90
+```
+
+`--space column,row` centres a token on a space. Walls, fences and streams lie between spaces, so give them
+`--at x,y` (spaces are about 171 apart, centred at 60, 230 and 401) and `--angle`.
+
+## Campaigns
+
+A campaign is several scenarios played in order by the same heroes. Build each scenario on its own, then
+`yj campaign new`, `yj campaign add` for each, and `yj campaign check`. A campaign trigger (named with
+`[CMPN]`) set in one scenario stays set in later ones, so a choice can matter two adventures on. Add it to the
+campaign before the scenario copies use it: `yj campaign trigger <campaign.json> add "saved the ranger"`.
+
+## Translations
+
+Finish the adventure first. Then `yj translation <file> export de de.json`, fill in each `text` (leave `key`
+alone, keep markup and `{...}` codes), and `yj translation <file> import de.json`. After later edits,
+`--missing` exports only what is new or changed.
+

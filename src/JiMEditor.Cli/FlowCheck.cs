@@ -63,7 +63,7 @@ public static class FlowCheck
 	static void CheckMap( Scenario s, List<string> warnings )
 	{
 		var start = s.chapterObserver.FirstOrDefault( c => c.dataName == "Start" );
-		var startTiles = start?.tileObserver.OfType<HexTile>().ToList();
+		var startTiles = start?.tileObserver.OfType<BaseTile>().ToList();
 		if ( startTiles is { Count: > 0 } && !startTiles.Any( t => t.isStartTile ) )
 			warnings.Add( "No tile in the Start block has the Starting Position." );
 	}

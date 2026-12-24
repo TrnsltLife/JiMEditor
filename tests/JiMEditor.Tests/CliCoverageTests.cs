@@ -64,6 +64,21 @@ public class CliCoverageTests
 				Assert.True( EventFields.Descriptions.ContainsKey( field ), $"No description for {field}" );
 	}
 
+	[Fact]
+	public void EveryEnemyBonusAndAttackProperty_IsReachable()
+	{
+		AssertReachable( typeof( MonsterModifier ), CustomEnemies.ModifierFields, ["id", "isEmpty", "GUID", "triggerName", "group"] );
+		AssertReachable( typeof( MonsterActivationItem ), CustomEnemies.AttackFields, ["id", "dataName", "isEmpty", "GUID", "triggerName", "valid"] );
+	}
+
+	static void AssertReachable( Type type, string[] fields, string[] leftOut )
+	{
+		var unreachable = type.GetProperties( BindingFlags.Public | BindingFlags.Instance )
+			.Where( p => p.GetSetMethod() != null && !p.Name.StartsWith( "translation" ) )
+			.Select( p => p.Name ).Distinct().Except( fields ).Except( leftOut ).ToList();
+		Assert.True( unreachable.Count == 0, $"{type.Name}: no way to set {string.Join( ", ", unreachable )}" );
+	}
+
 	[Theory]
 	[InlineData( "block" )]
 	[InlineData( "objective" )]

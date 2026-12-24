@@ -17,6 +17,24 @@ public static class TileLayout
 		return shape.Length > 0 ? shape : throw new CliException( $"No shape data for tile {tile.idNumber}{tile.tileSide}" );
 	}
 
+	// A battle map is up to two 400x400 squares side by side, each with 3 by 3 spaces.
+	static readonly Vector2[] SquarePlaces = [new( 75, 150 ), new( 475, 150 )];
+
+	public static void PlaceSquare( BaseTile tile, IReadOnlyList<BaseTile> placed )
+	{
+		tile.position = SquarePlaces.Where( p => placed.All( t => t.position.X != p.X || t.position.Y != p.Y ) ).Cast<Vector2?>().FirstOrDefault()
+			?? throw new CliException( "A battle map holds two tiles" );
+		tile.angle = 0;
+	}
+
+	/// <summary>Token position that centres a round token on a space (column and row 1 to 3) of a battle tile.</summary>
+	public static Vector2 SquareSpace( int column, int row )
+	{
+		const double space = 400 / 3d, tokenHalf = 20, scale = 400 / 512d;
+		double At( int n ) => Math.Round( (space * (n - 0.5) - tokenHalf) / scale, 1 );
+		return new Vector2( At( column ), At( row ) );
+	}
+
 	public static void SetRoot( BaseTile tile )
 	{
 		var root = Shape( tile )[0];
@@ -71,6 +89,13 @@ public static class TileLayout
 	/// </summary>
 	public static Vector2 TokenSpot( BaseTile tile )
 	{
+		if ( tile is SquareTile )
+			return Enumerable.Range( 0, 9 ).Select( i => SquareSpace( i % 3 + 1, i / 3 + 1 ) )
+				.OrderByDescending( spot => tile.tokenList.Count == 0
+					? -Math.Pow( spot.X - 230, 2 ) - Math.Pow( spot.Y - 230, 2 )
+					: tile.tokenList.Min( t => Math.Pow( spot.X - t.position.X, 2 ) + Math.Pow( spot.Y - t.position.Y, 2 ) ) )
+				.First();
+
 		const double halfWidth = 32, tokenHalf = 25;
 		var shape = Shape( tile );
 		double minX = shape.Min( h => h.C ) * Column - halfWidth, maxX = shape.Max( h => h.C ) * Column + halfWidth;

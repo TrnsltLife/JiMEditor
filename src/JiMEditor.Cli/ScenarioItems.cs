@@ -36,9 +36,10 @@ static class ScenarioItems
 
 			case ("add", "trigger"):
 				var trigger = Arg( 2, "trigger name" );
+				if ( op.Contains( "--campaign" ) )
+					throw new CliException( "Campaign triggers belong to the campaign: yj campaign trigger <campaign.json> add \"Name\"" );
 				if ( trigger == "None" || !s.AddTrigger( trigger, op.Contains( "--multi" ) ) )
 					throw new CliException( $"Trigger \"{trigger}\" already exists" );
-				s.triggersObserver.Last().isCampaignTrigger = op.Contains( "--campaign" );
 				done = $"Added trigger \"{trigger}\"";
 				break;
 			case ("add", "block"):
@@ -54,9 +55,24 @@ static class ScenarioItems
 				done = AddTile( s, Block( s, Arg( 2, "block" ) ), Arg( 3, "tile such as 208A" ) );
 				break;
 			case ("add", "token"):
-				var option = Array.IndexOf( op, "--triggered-by" );
-				done = AddToken( s, Block( s, Arg( 2, "block" ) ), Arg( 3, "tile" ), Arg( 4, "event name" ),
-					option < 0 ? "None" : Arg( option + 1, "trigger" ) );
+				string? Option( string name ) => Array.IndexOf( op, name ) is var at && at < 0 ? null : Arg( at + 1, name );
+				var host2 = Block( s, Arg( 2, "block" ) );
+				done = AddToken( s, host2, Arg( 3, "tile" ), Arg( 4, "event name" ), Option( "--triggered-by" ) ?? "None" );
+				var placing = new JObject();
+				if ( Option( "--space" ) is { } space )
+					placing["space"] = space;
+				if ( Option( "--at" )?.Split( ',' ) is { } xy )
+				{
+					if ( xy.Length != 2 )
+						throw new CliException( "--at is x,y" );
+					placing["x"] = xy[0];
+					placing["y"] = xy[1];
+				}
+				if ( Option( "--angle" ) is { } angle )
+					placing["angle"] = angle;
+				var target = Tile( host2, Arg( 3, "tile" ) );
+				if ( placing.HasValues )
+					PlaceToken( s, target, target.tokenList.Last(), placing );
 				break;
 			case ("add", "threat"):
 				var threshold = Threshold( s, Arg( 2, "threshold" ) );
@@ -88,13 +104,13 @@ static class ScenarioItems
 					switch ( key )
 					{
 						case "multi": flags.isMultiTrigger = Flag( key, value!.ToString() ); break;
-						case "campaign": flags.isCampaignTrigger = Flag( key, value!.ToString() ); break;
-						default: throw new CliException( "A trigger has multi and campaign; use yj rename for its name" );
+						default: throw new CliException( "A trigger has multi; use yj rename for its name" );
 					}
 				done = "Updated trigger";
 				break;
 			case ("set", "token"):
-				SetToken( s, Tile( Block( s, Arg( 2, "block" ) ), Arg( 3, "tile" ) ), Arg( 4, "event name" ), Commands.Pairs( op.Skip( 5 ) ) );
+				var on = Tile( Block( s, Arg( 2, "block" ) ), Arg( 3, "tile" ) );
+				PlaceToken( s, on, Token( on, Arg( 4, "event name" ) ), Commands.Pairs( op.Skip( 5 ) ) );
 				done = "Updated token";
 				break;
 			case ("set", "threat"):
@@ -179,31 +195,50 @@ static class ScenarioItems
 		bool.TryParse( value, out var flag ) ? flag : throw new CliException( $"{name} must be true or false" );
 
 	static Trigger Trigger( Scenario s, string name ) =>
-		s.triggersObserver.FirstOrDefault( t => !t.isEmpty && t.dataName == name && name != "None" )
-		?? throw new CliException( $"No trigger named \"{name}\"" );
+		s.triggersObserver.FirstOrDefault( t => !t.isEmpty && t.dataName == name && name != "None" ) is not { } found
+			? throw new CliException( $"No trigger named \"{name}\"" )
+			: found.isCampaignTrigger ? throw new CliException( $"\"{name}\" is a campaign trigger; use yj campaign trigger" )
+			: found;
 
-	static Token Token( BaseTile tile, string eventName ) =>
-		tile.tokenList.FirstOrDefault( t => t.triggerName == eventName )
-		?? throw new CliException( $"No token for \"{eventName}\" on that tile" );
-
-	static void SetToken( Scenario s, BaseTile tile, string eventName, JObject changes )
+	/// <summary>The token for an event; "Event#2" is the second one for the same event.</summary>
+	static Token Token( BaseTile tile, string eventName )
 	{
-		var token = Token( tile, eventName );
+		var match = Regex.Match( eventName, "^(.*)#([0-9]+)$" );
+		var (name, nth) = match.Success && !tile.tokenList.Any( t => t.triggerName == eventName )
+			? (match.Groups[1].Value, int.Parse( match.Groups[2].Value ))
+			: (eventName, 1);
+		return tile.tokenList.Where( t => t.triggerName == name ).ElementAtOrDefault( nth - 1 )
+			?? throw new CliException( $"No token for \"{eventName}\" on that tile" );
+	}
+
+	static void PlaceToken( Scenario s, BaseTile tile, Token token, JObject changes )
+	{
 		var x = token.position.X;
 		var y = token.position.Y;
+		// Battle map tokens such as walls sit on the edges, partly outside the picture.
+		var (low, high) = tile is SquareTile ? (-60, 470) : (0, 462);
+		double Number( string name, string text, double min, double max ) =>
+			double.TryParse( text, System.Globalization.CultureInfo.InvariantCulture, out var n ) && n >= min && n <= max
+				? n : throw new CliException( $"{name} must be {min} to {max}" );
 		foreach ( var (key, value) in changes )
 		{
-			double Coordinate() => double.TryParse( value!.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var n ) && n is >= 0 and <= 462
-				? n : throw new CliException( $"{key} must be 0 to 462" );
+			var text = value!.ToString();
 			switch ( key )
 			{
-				case "x": x = (float)Coordinate(); break;
-				case "y": y = (float)Coordinate(); break;
-				case "triggeredByName":
-					Commands.RequireTrigger( s, value!.ToString() );
-					token.triggeredByName = value!.ToString();
+				case "x": x = Number( key, text, low, high ); break;
+				case "y": y = Number( key, text, low, high ); break;
+				case "angle": token.angle = Number( key, text, 0, 359 ); break;
+				case "space":
+					if ( tile is not SquareTile || Regex.Match( text, "^([1-3]),([1-3])$" ) is not { Success: true } cell )
+						throw new CliException( "space is column,row (each 1 to 3) on a battle tile" );
+					var spot = TileLayout.SquareSpace( int.Parse( cell.Groups[1].Value ), int.Parse( cell.Groups[2].Value ) );
+					(x, y) = (spot.X, spot.Y);
 					break;
-				default: throw new CliException( "A token has x, y and triggeredByName" );
+				case "triggeredByName":
+					Commands.RequireTrigger( s, text );
+					token.triggeredByName = text;
+					break;
+				default: throw new CliException( "A token has x, y, angle, space and triggeredByName" );
 			}
 		}
 		token.position = new Vector2( x, y );
@@ -342,8 +377,12 @@ static class ScenarioItems
 	static string AddTile( Scenario s, Chapter block, string text )
 	{
 		var (number, side) = ParseTile( text );
-		if ( number is 998 or 999 )
-			throw new CliException( "Battle map tiles are not supported yet" );
+		var square = number is 998 or 999;
+		if ( square == s.scenarioTypeJourney )
+			throw new CliException( square ? "Tiles 998 and 999 are for battle maps (yj new <file> --name .. --battle)"
+				: "A battle map uses only tiles 998 and 999" );
+		if ( square && block.isRandomTiles )
+			throw new CliException( "A battle map block cannot have random tiles" );
 		if ( block.tileObserver.Count >= MaxTilesPerBlock )
 			throw new CliException( $"A tile block holds at most {MaxTilesPerBlock} tiles" );
 		var collection = Collection.FromTileNumber( number );
@@ -352,9 +391,13 @@ static class ScenarioItems
 		if ( !s.globalTilePool.Contains( number ) )
 			throw new CliException( $"Tile {number} is unknown or already on the map" );
 
-		var tile = new HexTile( number ) { tileSide = side, useGraphic = s.useTileGraphics };
+		var tile = BaseTile.CreateTile( number );
+		tile.tileSide = side;
+		tile.useGraphic = s.useTileGraphics;
 		tile.ChangeColor( block.tileObserver.Count );
-		if ( block.isRandomTiles )
+		if ( square )
+			TileLayout.PlaceSquare( tile, s.chapterObserver.SelectMany( c => c.tileObserver.OfType<BaseTile>() ).ToList() );
+		else if ( block.isRandomTiles )
 			TileLayout.SetRoot( tile ); // the app arranges random blocks itself
 		else
 			TileLayout.Place( tile, block.tileObserver.OfType<BaseTile>().ToList() );

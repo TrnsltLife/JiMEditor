@@ -17,28 +17,47 @@ public static class Commands
 		  yj guide                                     how an adventure fits together (read first)
 		  yj schema [type]                             fields of an event type, block, objective, ...
 		  yj catalog collections|monsters|tiles|terrain|items|titles
-		  yj new    <file> --name "Title"
+		  yj new    <file> --name "Title" [--battle]   --battle: a battle map on tiles 998 and 999
 		  yj check  <file>
 		  yj apply  <file> <script or ->               run many steps; saves only if all succeed
 
-		  yj list   <file> events|triggers|objectives|blocks|tokens|threats|resolutions|modifiers
+		  yj list   <file> events|triggers|objectives|blocks|tokens|threats|resolutions|modifiers|attacks
 		  yj refs   <file> event|trigger "Name"        what refers to it
 		  yj get    <file> event|block|objective|resolution "Name"
 		  yj get    <file> scenario
 		  yj add    <file> event|block|objective|resolution --json <file or ->  (or the JSON itself)
-		  yj add    <file> trigger "Name" [--multi] [--campaign]
+		  yj add    <file> trigger "Name" [--multi]
 		  yj add    <file> tile "Block" 208A
-		  yj add    <file> token "Block" 208A "Event" [--triggered-by "Trigger"]
+		  yj add    <file> token "Block" 208A "Event" [--triggered-by "Trigger"] [--at x,y] [--angle degrees]
+		                                             on a battle tile also [--space column,row], 1 to 3
 		  yj add    <file> threat <threshold> "Event"
+		  yj add    <file> modifier|attacks --json <file or ->     your own enemy bonus or attack group
+		  yj get|set|rename|remove <file> modifier|attacks "Name" ...
 		  yj set    <file> event|block|objective|resolution|trigger "Name" field=value ...
 		  yj set    <file> scenario field=value ...
-		  yj set    <file> token "Block" 208A "Event" x=.. y=.. triggeredByName=..
+		  yj set    <file> token "Block" 208A "Event" x=.. y=.. angle=.. triggeredByName=..
+		                                             "Event#2" is the second token for the same event
 		  yj set    <file> threat <threshold> event=.. threshold=..
 		  yj rename <file> event|trigger|block|objective|resolution "Old" "New"
 		  yj remove <file> event|trigger|block|objective|resolution "Name" [--force]
 		  yj remove <file> tile "Block" 208A
 		  yj remove <file> token "Block" 208A "Event"
 		  yj remove <file> threat <threshold>
+
+		Translations (same files as the editor's translation export and import):
+		  yj translation <file> list
+		  yj translation <file> export <code> [out.json] [--missing]   "text" is what to fill in
+		  yj translation <file> import <file.json>
+		  yj translation <file> remove <code>
+
+		Campaigns (a folder holding <id>.json and its scenarios; the game looks in Documents/Your Journey):
+		  yj campaign new <folder> --name "Title"
+		  yj campaign show|check|package <campaign.json>
+		  yj campaign set     <campaign.json> field=value ...
+		  yj campaign add     <campaign.json> <scenario.jime>      copies it in; edit the copy afterwards
+		  yj campaign remove  <campaign.json> "file.jime"          moves it back out
+		  yj campaign order   <campaign.json> "first.jime" "second.jime" ...
+		  yj campaign trigger <campaign.json> add|remove "Name"    remembered from one scenario to the next
 
 		A script for apply is a JSON list of steps, each like the commands above without the file:
 		  [["add","trigger","door open"], ["add","event",{"dataName":"..."}]]
@@ -78,6 +97,8 @@ public static class Commands
 		Utils.Init();
 		switch ( command )
 		{
+			case "campaign":
+				return CampaignCommands.Run( args, output );
 			case "schema":
 				Schema( args.Length > 1 ? args[1] : null, output );
 				return 0;
@@ -92,13 +113,15 @@ public static class Commands
 				if ( Arg( 2, "--name" ) != "--name" )
 					throw new CliException( "Expected --name \"Title\"" );
 				var scenario = new Scenario { scenarioName = Arg( 3, "title" ) };
+				if ( args.Contains( "--battle" ) )
+					MakeBattleMap( scenario );
 				ScenarioFile.Save( scenario, path );
 				output.WriteLine( "Created " + path );
 				return 0;
 			}
 		}
 
-		if ( command is not ("list" or "refs" or "get" or "add" or "set" or "rename" or "remove" or "check" or "apply") )
+		if ( command is not ("list" or "refs" or "get" or "add" or "set" or "rename" or "remove" or "check" or "apply" or "translation") )
 			throw new CliException( $"Unknown command \"{command}\". Run yj help." );
 
 		var file = Arg( 1, "file" );
@@ -131,6 +154,15 @@ public static class Commands
 		if ( Execute( s, args.Where( ( _, i ) => i != 1 ).ToArray(), input, output ) )
 			ScenarioFile.Save( s, file );
 		return 0;
+	}
+
+	/// <summary>What the editor does when the scenario type is switched to Battle map.</summary>
+	static void MakeBattleMap( Scenario s )
+	{
+		s.scenarioTypeJourney = false;
+		s.chapterObserver[0].ToSquareTile();
+		s.AddDefaultTerrainInteractions();
+		s.RefilterGlobalTilePool();
 	}
 
 	static List<string[]> ReadScript( string source, TextReader input )
@@ -177,10 +209,16 @@ public static class Commands
 			return false;
 		}
 
+		if ( command == "translation" )
+			return TranslationCommands.Run( op, s, output );
+
 		var kind = Arg( 1, "kind" );
-		return kind == "event"
-			? EventCommands.Run( command, op, s, input, output )
-			: ScenarioItems.Run( command, kind, op, s, input, output );
+		return kind switch
+		{
+			"event" => EventCommands.Run( command, op, s, input, output ),
+			"modifier" or "attacks" => CustomEnemies.Run( command, kind, op, s, input, output ),
+			_ => ScenarioItems.Run( command, kind, op, s, input, output ),
+		};
 	}
 
 	/// <summary>Reads the object after the kind: <c>--json &lt;file or -&gt;</c>, or the JSON itself.</summary>
@@ -240,6 +278,25 @@ public static class Commands
 
 	static void Schema( string? typeName, TextWriter output )
 	{
+		if ( typeName == "modifier" )
+		{
+			output.WriteLine( "dataName, name (shown to players; defaults to dataName)" );
+			output.WriteLine( $"Numbers added to the enemy (cost: points for random bonuses): {string.Join( ", ", CustomEnemies.ModifierNumbers )}" );
+			output.WriteLine( $"true/false: {string.Join( ", ", CustomEnemies.ModifierFlags )}" );
+			output.WriteLine( "applicableTo  (enemy names; limits random bonuses, empty means any)" );
+			output.WriteLine( "Use on an enemy group: \"modifiers\":[\"name\"]" );
+			return;
+		}
+		if ( typeName == "attacks" )
+		{
+			output.WriteLine( "dataName" );
+			output.WriteLine( "attacks  (list; the app picks one at random)" );
+			output.WriteLine( "    text: shown when the enemy attacks. effect: optional after effect." );
+			output.WriteLine( "    damage, fear: three numbers, for 1, 2 and 3 enemies left in the group." );
+			output.WriteLine( "    negate: one of " + string.Join( ", ", Enum.GetNames<Ability>() ) );
+			output.WriteLine( "Use on an enemy group: \"attacks\":\"dataName\"" );
+			return;
+		}
 		if ( typeName != null && EventFields.Kinds.ContainsKey( typeName ) )
 		{
 			foreach ( var property in EventFields.Of( typeName ) )
@@ -256,7 +313,7 @@ public static class Commands
 		if ( typeName == null )
 		{
 			output.WriteLine( "Event types this tool can edit: " + string.Join( ", ", EventFields.Types.Keys ) );
-			output.WriteLine( "Other kinds: " + string.Join( ", ", EventFields.Kinds.Keys ) );
+			output.WriteLine( "Other kinds: " + string.Join( ", ", EventFields.Kinds.Keys ) + ", modifier, attacks" );
 			output.WriteLine( "Run: yj schema <type>" );
 			return;
 		}
@@ -274,7 +331,7 @@ public static class Commands
 		foreach ( var field in ListFields.Of( type ) )
 			output.WriteLine( $"{field.Name}  (list)\n    {EventFields.Descriptions[field.Name]}" );
 		if ( type == typeof( ThreatInteraction ) )
-			output.WriteLine( "    Group settings: enemy, name, count (1-3), easy, normal, hard, ranged, modifiers, " + string.Join( ", ", ListFields.GroupNumbers.Keys ) );
+			output.WriteLine( "    Group settings: enemy, name, count (1-3), easy, normal, hard, ranged, modifiers, attacks, " + string.Join( ", ", ListFields.GroupNumbers.Keys ) );
 	}
 
 	static void List( Scenario s, string what, TextWriter output )
@@ -294,6 +351,8 @@ public static class Commands
 			"threats" => s.threatObserver.Select( t => $"{t.threshold} of {s.threatMax}: {t.triggerName}" ),
 			"resolutions" => s.resolutionObserver.Where( r => !r.isEmpty ).Select( r =>
 				$"{r.dataName}  [on: {r.triggerName}; {(s.scenarioEndStatus.GetValueOrDefault( r.dataName ) ? "success" : "failure")}]" ),
+			"attacks" => s.activationsObserver.Select( a =>
+				$"{a.dataName}  [{a.activations.Count} attacks{(a.id >= MonsterActivations.START_OF_CUSTOM_ACTIVATIONS ? ", custom" : "")}]" ),
 			"modifiers" => s.monsterModifierObserver.Select( m => $"{m.name}  [health {m.health}, armor {m.armor}, sorcery {m.sorcery}, damage {m.damage}, fear {m.fear}]" ),
 			_ => throw new CliException( $"Cannot list \"{what}\"" ),
 		};
@@ -301,7 +360,7 @@ public static class Commands
 			output.WriteLine( line );
 	}
 
-	static int Check( Scenario s, TextWriter output )
+	public static int Check( Scenario s, TextWriter output )
 	{
 		var checker = new ErrorChecker();
 		checker.CheckErrors( s );
