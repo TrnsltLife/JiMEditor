@@ -168,6 +168,8 @@ static class EventCommands
 			throw new CliException( $"{field} cannot be the Starting Position" );
 		if ( field is "eventToActivate" or "eventToReplace" or "replaceWithEvent" && (!found.isTokenInteraction || name.Contains( "GRP" )) )
 			throw new CliException( $"{field} must be a token event outside any random group" );
+		if ( field is "eventList" or "triggerIsSet" or "triggerNotSet" && (found.isTokenInteraction || name.Contains( "GRP" )) )
+			throw new CliException( $"{field} cannot run \"{name}\": the app only runs events that are neither token nor group events" );
 	}
 
 	/// <summary>Tokens copy their look from their event, so keep them in step.</summary>

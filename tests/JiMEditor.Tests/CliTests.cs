@@ -148,6 +148,20 @@ public class CliTests
 		Assert.Contains( FlowCheck.Run( scenario ), w => w.Contains( "\"shared\"" ) );
 	} );
 
+	[Fact]
+	public void FlowCheck_WarnsWhenTheReplacedTokenCanBeUsedUp() => WithScenario( file =>
+	{
+		MustRun( file, """
+			[["add","event",{"dataName":"Old","interactionType":"Text","isTokenInteraction":true}],
+			["add","event",{"dataName":"New","interactionType":"Text","isTokenInteraction":true}],
+			["add","event",{"dataName":"Swap","interactionType":"Replace","eventToReplace":"Old","replaceWithEvent":"New"}]]
+			""" );
+		Assert.Contains( FlowCheck.Run( ScenarioFile.Load( file ) ), w => w.Contains( "\"Swap\"" ) );
+
+		MustRun( file, "[['set','event','Old','isPersistent=true']]" );
+		Assert.DoesNotContain( FlowCheck.Run( ScenarioFile.Load( file ) ), w => w.Contains( "\"Swap\"" ) );
+	} );
+
 	static void MustRun( string file, string script )
 	{
 		var result = Run( script.Replace( '\'', '"' ), "apply", file, "-" );
@@ -180,6 +194,8 @@ public class CliTests
 		Assert.Equal( 2, (int)fight["groups"]![0]!["count"]! );
 		Assert.True( (bool)JObject.Parse( Run( "", "get", file, "event", "Choose" ).Out )["isThreeChoices"]! );
 		Assert.False( (bool)JObject.Parse( Run( "", "get", file, "event", "Both" ).Out )["usingTriggers"]! );
+		// The app reads page 0 of these without checking there is one.
+		Assert.Equal( "", (string?)JObject.Parse( Run( "", "get", file, "event", "Loot" ).Out )["eventBookData"] );
 		var threats = Run( "", "list", file, "threats" ).Out;
 		Assert.True( threats.IndexOf( "Loot", StringComparison.Ordinal ) < threats.IndexOf( "Fight", StringComparison.Ordinal ) );
 		foreach ( var name in EventFields.Types.Keys.Where( k => k != "StatTest" ) )

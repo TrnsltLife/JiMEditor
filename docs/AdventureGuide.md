@@ -214,4 +214,13 @@ event or trigger). `yj help` lists every command and `yj schema <type>` every fi
 - Each block is laid out on its own; the app decides where a new block attaches.
 - A new random-group event (`GRP1`) is placed by any block that uses that group.
 
+Things the app does that the field names do not say:
+
+- A Dialog's main text is `eventBookData`. Its token stays until every choice has been picked.
+- Item and Title events give one unless `randomizedItemsCount` or `randomizedTitlesCount` says more.
+- MultiEvent and Branch can only run events that are not token events.
+- A Replace event swaps only a token that is still on the board. If players can use the old token before the
+  replacement, give its event `isPersistent`, or the new token never appears (the Replace text still shows).
+- A Persistent event runs its `eventToActivate` (a token event that needs no token of its own).
+
 Not in the tool yet: battle maps, campaigns, custom enemy activations and modifiers, and translations.

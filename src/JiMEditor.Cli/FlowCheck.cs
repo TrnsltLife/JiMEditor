@@ -55,6 +55,7 @@ public static class FlowCheck
 		CheckMap( s, warnings );
 		CheckUnplacedEvents( s, warnings );
 		CheckThreats( s, warnings );
+		CheckReplacements( s, warnings );
 
 		return warnings;
 	}
@@ -77,9 +78,23 @@ public static class FlowCheck
 					&& !s.triggersObserver.Any( t => t.dataName == threat.triggerName ) )
 					warnings.Add( $"Threat threshold {threat.threshold} names \"{threat.triggerName}\", which it cannot run." );
 			}
+		foreach ( var taint in s.interactionObserver.OfType<CorruptionInteraction>() )
+			if ( taint.corruptionTarget == CorruptionTarget.NONE )
+				warnings.Add( $"Corruption event \"{taint.dataName}\" has corruptionTarget NONE, so it affects no one." );
 		foreach ( var fight in s.interactionObserver.OfType<ThreatInteraction>() )
 			if ( fight.monsterCollection.Count == 0 && !fight.includedEnemies.Any( on => on ) )
 				warnings.Add( $"Threat event \"{fight.dataName}\" has no enemy groups and no enemy types for a random pool." );
+	}
+
+	/// <summary>The app swaps only a token that is still on the board.</summary>
+	static void CheckReplacements( Scenario s, List<string> warnings )
+	{
+		foreach ( var replace in s.interactionObserver.OfType<ReplaceTokenInteraction>() )
+		{
+			var target = s.interactionObserver.FirstOrDefault( i => i.dataName == replace.eventToReplace );
+			if ( target is { isTokenInteraction: true } and not PersistentTokenInteraction and not PersistentInteractionBase { isPersistent: true } )
+				warnings.Add( $"Replace event \"{replace.dataName}\" does nothing to the token of \"{target.dataName}\" if players have already used it up. Set isPersistent on \"{target.dataName}\" to keep its token." );
+		}
 	}
 
 	/// <summary>A token event that no token, group or other event refers to can never happen.</summary>
