@@ -210,7 +210,7 @@ Then `yj check story.jime`. To revise, use `get`, `set`, `rename`, `remove` and 
 event or trigger). `yj help` lists every command and `yj schema <type>` every field.
 
 - The tool lays out tiles in fixed blocks so that they touch without overlapping, and picks token
-  positions. Open the file in the editor to adjust the shape of the map or move tokens.
+  positions. To change the shape of the map, see Map layout below; move hex-tile tokens with `set token`.
 - Each block is laid out on its own; the app decides where a new block attaches.
 - A new random-group event (`GRP1`) is placed by any block that uses that group.
 
@@ -223,7 +223,22 @@ Things the app does that the field names do not say:
   replacement, give its event `isPersistent`, or the new token never appears (the Replace text still shows).
 - A Persistent event runs its `eventToActivate` (a token event that needs no token of its own).
 
-Not in the tool yet: battle maps, campaigns, custom enemy activations and modifiers, and translations.
+## Map layout
+
+The tool arranges tiles as you add them. `yj list <file> tiles` shows where each one ended up:
+
+```
+Start / 200A: x=384 y=332.5538 angle=0
+```
+
+To lay a map out the same way again, for example in the next adventure of a campaign, give those values back:
+`yj add <file> tile Start 200A x=384 y=332.5538 angle=0`, or `yj set <file> tile Start 200A angle=60` to move a
+tile already there. `yj get <file> block "Name"` shows the same values, and the `tiles` of a new block accept
+its objects: `"tiles": [{"tile":"301B","x":480,"y":332.5538,"angle":120}]`. Tokens are not copied.
+
+`x` is a multiple of 48 and `y` of 27.7128128; `angle` turns the tile clockwise about its first hex, in steps
+of 60 (negative turns it the other way, as the editor saves it). Run `yj check` after placing tiles yourself: it reports overlaps and gaps. Random blocks have no
+positions, since the app arranges them.
 
 ## Pictures and tile sides
 

@@ -233,6 +233,7 @@ public class TileTokenSerializationRoundTripTests
 			ModelTestEnvironment.SetupMinimalUtilsForModelTests();
 
 			var scenario = new Scenario( "Save Start Repair Scenario" );
+			scenario.AddDefaultEvents(); // the constructor alone does not add the Starting Position
 			var start = scenario.interactionObserver.OfType<StartInteraction>().Single();
 			start.tokenType = TokenType.Search;
 			start.isTokenInteraction = false;

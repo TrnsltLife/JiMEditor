@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Globalization;
 using System.Linq;
 using JiME;
 using Newtonsoft.Json;
@@ -21,13 +22,13 @@ public static class Commands
 		  yj check  <file>
 		  yj apply  <file> <script or ->               run many steps; saves only if all succeed
 
-		  yj list   <file> events|triggers|objectives|blocks|tokens|threats|resolutions|modifiers|attacks
+		  yj list   <file> events|triggers|objectives|blocks|tiles|tokens|threats|resolutions|modifiers|attacks
 		  yj refs   <file> event|trigger "Name"        what refers to it
 		  yj get    <file> event|block|objective|resolution "Name"
 		  yj get    <file> scenario
 		  yj add    <file> event|block|objective|resolution --json <file or ->  (or the JSON itself)
 		  yj add    <file> trigger "Name" [--multi]
-		  yj add    <file> tile "Block" 208A
+		  yj add    <file> tile "Block" 208A [x=.. y=.. angle=..]
 		  yj add    <file> token "Block" 208A "Event" [--triggered-by "Trigger"] [--at x,y] [--angle degrees]
 		                                             on a battle tile also [--space column,row], 1 to 3, to centre it on a space,
 		                                             or [--edge column,row,left|right|top|bottom] for a wall or stream;
@@ -37,7 +38,7 @@ public static class Commands
 		  yj get|set|rename|remove <file> modifier|attacks "Name" ...
 		  yj set    <file> event|block|objective|resolution|trigger "Name" field=value ...
 		  yj set    <file> scenario field=value ...
-		  yj set    <file> tile "Block" 208A side=B
+		  yj set    <file> tile "Block" 208A side=B x=.. y=.. angle=..   as list tiles shows them
 		  yj set    <file> scenario coverImage=picture.jpg
 		  yj set    <file> token "Block" 208A "Event" x=.. y=.. angle=.. triggeredByName=..
 		                                             "Event#2" is the second token for the same event
@@ -352,6 +353,8 @@ public static class Commands
 			"triggers" => s.triggersObserver.Where( t => !t.isEmpty ).Select( t => t.dataName + (t.isMultiTrigger ? "  [multi]" : "") ),
 			"objectives" => s.objectiveObserver.Where( o => !o.isEmpty ).Select( o =>
 				$"{o.dataName}  [starts: {(o.dataName == s.objectiveName ? "scenario start" : o.triggeredByName)}; completes: {o.triggerName}; then: {o.nextTrigger}]" ),
+			"tiles" => s.chapterObserver.SelectMany( c => c.tileObserver.OfType<BaseTile>().Select( t => $"{c.dataName} / {t.idNumber}{t.tileSide}: "
+				+ (c.isRandomTiles ? "arranged by the app" : string.Create( CultureInfo.InvariantCulture, $"x={Math.Round( t.position.X, 4 )} y={Math.Round( t.position.Y, 4 )} angle={t.angle}" )) ) ),
 			"blocks" => s.chapterObserver.Select( c =>
 				$"{c.dataName}  [appears: {(c.dataName == "Start" ? "scenario start" : c.triggeredBy)}; {(c.isRandomTiles ? "random" : "fixed")}{(c.isDynamic ? ", dynamic" : "")}; "
 				+ $"tiles: {string.Join( " ", c.tileObserver.OfType<BaseTile>().Select( t => t.idNumber + t.tileSide ) )}; random group: {c.randomInteractionGroup} x{c.randomInteractionGroupCount}]" ),

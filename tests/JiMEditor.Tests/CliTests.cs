@@ -293,6 +293,34 @@ public class CliTests
 		Assert.DoesNotContain( "not connected", checker.Errors );
 	} );
 
+	[Fact]
+	public void TileLayout_CanBeReadAndGivenBack() => WithScenario( file =>
+	{
+		MustRun( file, """
+			[["add","tile","Start","200A"],["add","tile","Start","300A"],["set","tile","Start","300A","angle=-60"]]
+			""" );
+		var shown = Run( "", "list", file, "tiles" ).Out;
+		var block = JObject.Parse( Run( "", "get", file, "block", "Start" ).Out );
+
+		var copy = file + ".copy.jime";
+		Assert.Equal( 0, Run( "", "new", copy, "--name", "Next" ).Code );
+		foreach ( var tile in block["tiles"]! )
+		{
+			var added = Run( "", "add", copy, "tile", "Start", (string)tile["tile"]!, $"x={tile["x"]}", $"y={tile["y"]}", $"angle={tile["angle"]}" );
+			Assert.True( added.Code == 0, added.Error );
+		}
+		Assert.Equal( shown, Run( "", "list", copy, "tiles" ).Out );
+
+		var inBlock = new JObject { ["dataName"] = "Later", ["triggeredBy"] = "go", ["tiles"] = block["tiles"]!.DeepClone() };
+		foreach ( var tile in inBlock["tiles"]! )
+			tile["tile"] = (string)tile["tile"]! == "200A" ? "201A" : "301A";
+		MustRun( file, $"[['add','trigger','go'],['add','block',{inBlock.ToString( Newtonsoft.Json.Formatting.None )}]]" );
+		Assert.Contains( "Later / 301A: " + shown.Split( "300A: " )[1].Trim(), Run( "", "list", file, "tiles" ).Out );
+
+		Assert.NotEqual( 0, Run( "", "set", file, "tile", "Start", "300A", "angle=45" ).Code );
+		Assert.NotEqual( 0, Run( "", "set", file, "tile", "Start", "300A", "x=10" ).Code );
+	} );
+
 	static void MustRun( string file, string script )
 	{
 		var result = Run( script.Replace( '\'', '"' ), "apply", file, "-" );

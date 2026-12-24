@@ -53,7 +53,7 @@ static class ScenarioItems
 				done = $"Added ending \"{AddResolution( s, Commands.ReadJson( op, input ) ).dataName}\"";
 				break;
 			case ("add", "tile"):
-				done = AddTile( s, Block( s, Arg( 2, "block" ) ), Arg( 3, "tile such as 208A" ) );
+				done = AddTile( s, Block( s, Arg( 2, "block" ) ), Arg( 3, "tile such as 208A" ), op.Length > 4 ? Commands.Pairs( op.Skip( 4 ) ) : null );
 				break;
 			case ("add", "token"):
 				string? Option( string name ) => Array.IndexOf( op, name ) is var at && at < 0 ? null : Arg( at + 1, name );
@@ -112,10 +112,7 @@ static class ScenarioItems
 				done = "Updated trigger";
 				break;
 			case ("set", "tile"):
-				var flipping = Commands.Pairs( op.Skip( 4 ) );
-				if ( flipping.Count != 1 || flipping["side"]?.ToString().ToUpperInvariant() is not ("A" or "B") )
-					throw new CliException( "A tile has side=A or side=B" );
-				done = FlipTile( Block( s, Arg( 2, "block" ) ), Arg( 3, "tile" ), flipping["side"]!.ToString().ToUpperInvariant() );
+				done = SetTile( Block( s, Arg( 2, "block" ) ), Arg( 3, "tile" ), Commands.Pairs( op.Skip( 4 ) ) );
 				break;
 			case ("set", "token"):
 				var on = Tile( Block( s, Arg( 2, "block" ) ), Arg( 3, "tile" ) );
@@ -389,7 +386,7 @@ static class ScenarioItems
 			?? throw new CliException( $"Tile block \"{block.dataName}\" has no tile {number}{side}" );
 	}
 
-	static string AddTile( Scenario s, Chapter block, string text )
+	static string AddTile( Scenario s, Chapter block, string text, JObject? at = null )
 	{
 		var (number, side) = ParseTile( text );
 		var square = number is 998 or 999;
@@ -410,7 +407,9 @@ static class ScenarioItems
 		tile.tileSide = side;
 		tile.useGraphic = s.useTileGraphics;
 		tile.ChangeColor( block.tileObserver.Count );
-		if ( square )
+		if ( at is { HasValues: true } )
+			PutTile( s.chapterObserver.SelectMany( c => c.tileObserver.OfType<BaseTile>() ), block, tile, at );
+		else if ( square )
 			TileLayout.PlaceSquare( tile, s.chapterObserver.SelectMany( c => c.tileObserver.OfType<BaseTile>() ).ToList() );
 		else if ( block.isRandomTiles )
 			TileLayout.SetRoot( tile ); // the app arranges random blocks itself
@@ -421,28 +420,78 @@ static class ScenarioItems
 		return $"Added tile {number}{side} to \"{block.dataName}\" ({tile.tokenCount} token spaces)";
 	}
 
-	/// <summary>The two sides have different shapes, so the tile and its tokens are placed again.</summary>
-	static string FlipTile( Chapter block, string text, string side )
+	static string SetTile( Chapter block, string text, JObject changes )
 	{
+		if ( changes.Count == 0 )
+			throw new CliException( "A tile has side, x, y and angle" );
 		var tile = Tile( block, text );
-		if ( tile.tileSide == side )
-			return $"Tile {tile.idNumber} already shows side {side}";
+		var at = (JObject)changes.DeepClone();
+		var side = at["side"]?.ToString().ToUpperInvariant() ?? tile.tileSide;
+		if ( side is not ("A" or "B") )
+			throw new CliException( "A tile has side=A or side=B" );
+		at.Remove( "side" );
+		var flip = side != tile.tileSide;
 		tile.tileSide = side;
-		if ( tile is SquareTile )
-			return $"Tile {tile.idNumber} now shows side {side}";
 
-		if ( block.isRandomTiles )
-			TileLayout.SetRoot( tile );
-		else
+		// The two sides have different shapes, so a flipped hex tile and its tokens are placed again.
+		if ( at.HasValues )
+			PutTile( block.tileObserver.OfType<BaseTile>(), block, tile, at );
+		else if ( flip && tile is not SquareTile && !block.isRandomTiles )
 			TileLayout.Place( tile, block.tileObserver.OfType<BaseTile>().Where( t => t != tile ).ToList() );
-		var tokens = tile.tokenList.ToList();
-		tile.tokenList.Clear();
-		foreach ( var token in tokens )
+
+		if ( flip && tile is not SquareTile )
 		{
-			token.position = TileLayout.TokenSpot( tile, token );
-			tile.tokenList.Add( token );
+			TileLayout.SetRoot( tile );
+			var tokens = tile.tokenList.ToList();
+			tile.tokenList.Clear();
+			foreach ( var token in tokens )
+			{
+				token.position = TileLayout.TokenSpot( tile, token );
+				tile.tokenList.Add( token );
+			}
+			return $"Tile {tile.idNumber} now shows side {side}; its tokens were placed again. Run yj check";
 		}
-		return $"Tile {tile.idNumber} now shows side {side}; its tokens were placed again. Run yj check";
+		return flip ? $"Tile {tile.idNumber} now shows side {side}"
+			: at.HasValues ? $"Moved tile {tile.idNumber}{side}. Run yj check"
+			: $"Tile {tile.idNumber} already shows side {side}";
+	}
+
+	/// <summary>Puts a tile where the caller says: the x, y and angle that <c>yj list &lt;file&gt; tiles</c> shows.</summary>
+	static void PutTile( IEnumerable<BaseTile> others, Chapter block, BaseTile tile, JObject at )
+	{
+		if ( block.isRandomTiles )
+			throw new CliException( "The app arranges a random block itself, so its tiles have no position" );
+		double Number( string key, double otherwise )
+		{
+			if ( at[key] is not { } value )
+				return otherwise;
+			return double.TryParse( value.ToString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var n )
+				? n : throw new CliException( $"{key} must be a number" );
+		}
+		if ( at.Properties().FirstOrDefault( p => p.Name is not ("x" or "y" or "angle") ) is { } unknown )
+			throw new CliException( $"Unknown tile field \"{unknown.Name}\". A tile has side, x, y and angle" );
+		var placed = others.Contains( tile );
+		if ( !placed && (at["x"] == null || at["y"] == null) )
+			throw new CliException( "Give both x and y" );
+		var (x, y, angle) = (Number( "x", placed ? 0 : double.NaN ), Number( "y", 0 ), Number( "angle", placed ? tile.angle : 0 ));
+		if ( tile.position is { } current )
+			(x, y) = (at["x"] == null ? current.X : x, at["y"] == null ? current.Y : y);
+
+		if ( tile is SquareTile )
+		{
+			if ( angle != 0 || !TileLayout.IsSquarePlace( x, y ) || others.Any( t => t != tile && t.position.X == x && t.position.Y == y ) )
+				throw new CliException( "A battle map tile goes at x=75 y=150 or x=475 y=150, one tile in each, without an angle" );
+			(tile.position, tile.angle) = (new Vector2( x, y ), 0);
+			return;
+		}
+
+		var (column, row) = (Math.Round( x / TileGeometry.Column ), Math.Round( y / TileGeometry.Row ));
+		if ( Math.Abs( x - column * TileGeometry.Column ) > 0.5 || Math.Abs( y - row * TileGeometry.Row ) > 0.5 )
+			throw new CliException( $"Tiles sit on a hex grid: x is a multiple of {TileGeometry.Column}, y of {TileGeometry.Row.ToString( System.Globalization.CultureInfo.InvariantCulture )}" );
+		if ( angle % 60 != 0 || Math.Abs( angle ) >= 360 )
+			throw new CliException( "angle is a multiple of 60, from -300 to 300" );
+		TileLayout.SetRoot( tile );
+		(tile.position, tile.angle) = (new Vector2( column * TileGeometry.Column, row * TileGeometry.Row ), angle);
 	}
 
 	static string AddToken( Scenario s, Chapter block, string tileText, string eventName, string triggeredBy )
@@ -479,7 +528,8 @@ static class ScenarioItems
 			throw new CliException( "dataName is required, and cannot be None, Random or Start" );
 		if ( s.chapterObserver.Any( c => c.dataName == name ) )
 			throw new CliException( $"A tile block named \"{name}\" already exists" );
-		var tiles = (fields["tiles"] as JArray)?.Select( t => (string)t! ).ToList() ?? [];
+		// Each is "208A", or an object as yj get <file> block shows it, to repeat a layout.
+		var tiles = (fields["tiles"] as JArray)?.ToList() ?? [];
 		if ( tiles.Count == 0 )
 			throw new CliException( "A tile block needs \"tiles\", such as [\"208A\"]" );
 
@@ -494,8 +544,18 @@ static class ScenarioItems
 		if ( block.triggeredBy == "None" )
 			throw new CliException( "triggeredBy is required: it is what makes the block appear" );
 		s.AddChapter( block );
-		foreach ( var tile in tiles )
-			AddTile( s, block, tile );
+		foreach ( var entry in tiles )
+		{
+			if ( entry is not JObject tile )
+			{
+				AddTile( s, block, entry.ToString() );
+				continue;
+			}
+			var at = (JObject)tile.DeepClone();
+			foreach ( var extra in new[] { "tile", "tokenSpaces", "tokens" } )
+				at.Remove( extra ); // tokens are added with yj add token
+			AddTile( s, block, tile["tile"]?.ToString() ?? throw new CliException( "A tile entry needs \"tile\"" ), at );
+		}
 		return block;
 	}
 
@@ -598,9 +658,17 @@ static class ScenarioItems
 		foreach ( var property in EventFields.Of( kind ) )
 			result[property.Name] = EventFields.Read( target, property );
 		if ( target is Chapter block )
-			result["tiles"] = new JArray( block.tileObserver.OfType<BaseTile>().Select( t => new JObject
+			result["tiles"] = new JArray( block.tileObserver.OfType<BaseTile>().Select( t =>
 			{
-				["tile"] = t.idNumber + t.tileSide,
+				var tile = new JObject { ["tile"] = t.idNumber + t.tileSide };
+				if ( !block.isRandomTiles )
+				{
+					tile["x"] = Math.Round( t.position.X, 4 );
+					tile["y"] = Math.Round( t.position.Y, 4 );
+					tile["angle"] = t.angle;
+				}
+				tile.Merge( new JObject
+				{
 				["tokenSpaces"] = t.tokenCount,
 				["tokens"] = new JArray( t.tokenList.Select( k => new JObject
 				{
@@ -608,6 +676,8 @@ static class ScenarioItems
 					["event"] = k.triggerName,
 					["triggeredBy"] = k.triggeredByName,
 				} ) ),
+				} );
+				return tile;
 			} ) );
 		if ( target is TextBookData resolution )
 			result.AddFirst( new JProperty( "dataName", resolution.dataName ) );

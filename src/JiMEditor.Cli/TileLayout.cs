@@ -20,6 +20,8 @@ public static class TileLayout
 	// A battle map is up to two 400x400 squares side by side, each with 3 by 3 spaces.
 	static readonly Vector2[] SquarePlaces = [new( 75, 150 ), new( 475, 150 )];
 
+	public static bool IsSquarePlace( double x, double y ) => SquarePlaces.Any( p => p.X == x && p.Y == y );
+
 	public static void PlaceSquare( BaseTile tile, IReadOnlyList<BaseTile> placed )
 	{
 		tile.position = SquarePlaces.Where( p => placed.All( t => t.position.X != p.X || t.position.Y != p.Y ) ).Cast<Vector2?>().FirstOrDefault()
