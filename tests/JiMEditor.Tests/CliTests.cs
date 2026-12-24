@@ -200,7 +200,18 @@ public class CliTests
 		Assert.Equal( 475, tiles[1].position.X );
 		Assert.Equal( 100, tiles[1].tokenList[1].position.X );
 		Assert.Equal( 90, tiles[1].tokenList[0].angle );
+
+		// The right side of the middle space: a third of 512 across, and centred on it.
+		MustRun( file, "[['set','token','Start','999B','Terrain: Wall','edge=2,2,right']]" );
+		var wall = ScenarioFile.Load( file ).chapterObserver[0].tileObserver.OfType<BaseTile>().Last().tokenList[0];
+		var (width, height) = TileLayout.SquareTokenSize( wall.tokenType, wall.terrainType );
+		Assert.Equal( 512 * 2 / 3d, wall.position.X + width / 2, 0.1 );
+		Assert.Equal( 256, wall.position.Y + height / 2, 0.1 );
+		Assert.Equal( 0, wall.angle );
 		Assert.Empty( FlowCheck.Run( scenario ) );
+		var checker = new ErrorChecker();
+		checker.CheckErrors( scenario );
+		Assert.DoesNotContain( "Terrain:", checker.Errors );
 		Assert.Equal( 2, Run( "", "add", file, "tile", "Start", "200A" ).Code );
 	} );
 
@@ -247,6 +258,39 @@ public class CliTests
 
 		MustRun( file, "[['set','event','Well','eventBookData=A deep well.']]" );
 		Assert.Contains( "Ein alter Brunnen.", Run( "", "translation", file, "export", "de", "--missing" ).Out );
+	} );
+
+	[Fact]
+	public void CoverImage_IsStoredAndShrunk() => WithScenario( file =>
+	{
+		var picture = Path.Combine( Path.GetDirectoryName( file )!, "art.png" );
+		using ( var bitmap = new SkiaSharp.SKBitmap( 4000, 1000 ) )
+		using ( var data = bitmap.Encode( SkiaSharp.SKEncodedImageFormat.Png, 90 ) )
+			File.WriteAllBytes( picture, data.ToArray() );
+
+		var set = Run( "", "set", file, "scenario", "coverImage=" + picture );
+		Assert.True( set.Code == 0, set.Error );
+		Assert.Contains( "2560x640 image", Run( "", "get", file, "scenario" ).Out );
+		Assert.Equal( 0, Run( "", "set", file, "scenario", "coverImage=none" ).Code );
+		Assert.Null( ScenarioFile.Load( file ).coverImage );
+		Assert.Equal( 2, Run( "", "set", file, "scenario", "coverImage=art.gif" ).Code );
+	} );
+
+	[Fact]
+	public void FlippedTile_KeepsItsTokens() => WithScenario( file =>
+	{
+		MustRun( file, """
+			[["add","tile","Start","200A"],["add","tile","Start","300A"],
+			["add","token","Start","300A","Starting Position"],["set","tile","Start","300A","side=B"]]
+			""" );
+		var scenario = ScenarioFile.Load( file );
+		var tile = scenario.chapterObserver[0].tileObserver.OfType<BaseTile>().Last();
+		Assert.Equal( "B", tile.tileSide );
+		Assert.Single( tile.tokenList );
+		var checker = new ErrorChecker();
+		checker.CheckErrors( scenario );
+		Assert.DoesNotContain( "overlaps", checker.Errors );
+		Assert.DoesNotContain( "not connected", checker.Errors );
 	} );
 
 	static void MustRun( string file, string script )

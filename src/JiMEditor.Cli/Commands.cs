@@ -29,12 +29,16 @@ public static class Commands
 		  yj add    <file> trigger "Name" [--multi]
 		  yj add    <file> tile "Block" 208A
 		  yj add    <file> token "Block" 208A "Event" [--triggered-by "Trigger"] [--at x,y] [--angle degrees]
-		                                             on a battle tile also [--space column,row], 1 to 3
+		                                             on a battle tile also [--space column,row], 1 to 3, to centre it on a space,
+		                                             or [--edge column,row,left|right|top|bottom] for a wall or stream;
+		                                             x,y is the top-left corner of the piece
 		  yj add    <file> threat <threshold> "Event"
 		  yj add    <file> modifier|attacks --json <file or ->     your own enemy bonus or attack group
 		  yj get|set|rename|remove <file> modifier|attacks "Name" ...
 		  yj set    <file> event|block|objective|resolution|trigger "Name" field=value ...
 		  yj set    <file> scenario field=value ...
+		  yj set    <file> tile "Block" 208A side=B
+		  yj set    <file> scenario coverImage=picture.jpg
 		  yj set    <file> token "Block" 208A "Event" x=.. y=.. angle=.. triggeredByName=..
 		                                             "Event#2" is the second token for the same event
 		  yj set    <file> threat <threshold> event=.. threshold=..
@@ -53,7 +57,7 @@ public static class Commands
 		Campaigns (a folder holding <id>.json and its scenarios; the game looks in Documents/Your Journey):
 		  yj campaign new <folder> --name "Title"
 		  yj campaign show|check|package <campaign.json>
-		  yj campaign set     <campaign.json> field=value ...
+		  yj campaign set     <campaign.json> field=value ...      coverImage=picture.png for its picture
 		  yj campaign add     <campaign.json> <scenario.jime>      copies it in; edit the copy afterwards
 		  yj campaign remove  <campaign.json> "file.jime"          moves it back out
 		  yj campaign order   <campaign.json> "first.jime" "second.jime" ...
@@ -161,7 +165,7 @@ public static class Commands
 	{
 		s.scenarioTypeJourney = false;
 		s.chapterObserver[0].ToSquareTile();
-		s.AddDefaultTerrainInteractions();
+		ScenarioItems.SyncTerrain( s );
 		s.RefilterGlobalTilePool();
 	}
 
@@ -307,7 +311,10 @@ public static class Commands
 			if ( typeName == "block" )
 				output.WriteLine( "tiles  (list such as [\"208A\",\"301A\"]; only when adding)" );
 			if ( typeName == "scenario" )
+			{
 				output.WriteLine( "collections  (string)\n    " + EventFields.Descriptions["collections"] );
+				output.WriteLine( "coverImage  (path to a .png or .jpg, or none)\n    Picture shown for the scenario. Large ones are shrunk to fit 2560x1440." );
+			}
 			return;
 		}
 		if ( typeName == null )

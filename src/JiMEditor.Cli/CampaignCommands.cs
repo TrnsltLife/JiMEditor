@@ -51,6 +51,7 @@ public static class CampaignCommands
 				var shown = new JObject();
 				foreach ( var field in Fields )
 					shown[field] = JToken.FromObject( typeof( Campaign ).GetProperty( field )!.GetValue( campaign ) ?? "" );
+				shown["coverImage"] = CoverImage.Describe( campaign.coverImage );
 				shown["scenarios"] = new JArray( campaign.scenarioCollection.Select( c => c.fileName ) );
 				shown["triggers"] = new JArray( campaign.triggerCollection.Select( t => t.dataName ) );
 				output.WriteLine( shown.ToString() );
@@ -59,8 +60,13 @@ public static class CampaignCommands
 			case "set":
 				foreach ( var (key, value) in Commands.Pairs( args.Skip( 3 ) ) )
 				{
+					if ( key == "coverImage" )
+					{
+						campaign.coverImage = CoverImage.Read( value!.ToString() );
+						continue;
+					}
 					if ( !Fields.Contains( key ) )
-						throw new CliException( $"Unknown field \"{key}\". Fields: {string.Join( ", ", Fields )}" );
+						throw new CliException( $"Unknown field \"{key}\". Fields: {string.Join( ", ", Fields )}, coverImage" );
 					EventFields.Write( campaign, typeof( Campaign ).GetProperty( key )!, value! );
 				}
 				break;

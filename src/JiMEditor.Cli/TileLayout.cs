@@ -27,12 +27,42 @@ public static class TileLayout
 		tile.angle = 0;
 	}
 
-	/// <summary>Token position that centres a round token on a space (column and row 1 to 3) of a battle tile.</summary>
-	public static Vector2 SquareSpace( int column, int row )
+	// A battle tile is 512 units across in token positions, so each space is a third of that.
+	const double SquareSpaceSize = 512 / 3d;
+
+	/// <summary>
+	/// Width and height of a token on a battle tile, in position units: the shapes the editor draws,
+	/// at its 0.8 scale on a 400 pixel tile.
+	/// </summary>
+	public static (double Width, double Height) SquareTokenSize( TokenType type, TerrainType terrain )
 	{
-		const double space = 400 / 3d, tokenHalf = 20, scale = 400 / 512d;
-		double At( int n ) => Math.Round( (space * (n - 0.5) - tokenHalf) / scale, 1 );
-		return new Vector2( At( column ), At( row ) );
+		var (width, height) = type != TokenType.Terrain ? (50, 50) : terrain switch
+		{
+			TerrainType.Barrels or TerrainType.Barricade or TerrainType.Chest or TerrainType.Elevation or TerrainType.Log or TerrainType.Table => (62, 140),
+			TerrainType.Fence or TerrainType.Stream or TerrainType.Trench or TerrainType.Wall => (27, 170),
+			TerrainType.Boulder or TerrainType.Bush or TerrainType.FirePit or TerrainType.Rubble or TerrainType.Statue or TerrainType.Web => (74, 74),
+			TerrainType.Fountain or TerrainType.Mist or TerrainType.Pit or TerrainType.Pond => (150, 150),
+			_ => (50, 50),
+		};
+		return (width * 1.024, height * 1.024);
+	}
+
+	/// <summary>Saved positions are top-left corners; this gives the one that centres the token on a point.</summary>
+	static Vector2 CentredOn( double x, double y, Token token )
+	{
+		var (width, height) = SquareTokenSize( token.tokenType, token.terrainType );
+		return new Vector2( Math.Round( x - width / 2, 1 ), Math.Round( y - height / 2, 1 ) );
+	}
+
+	/// <summary>Column and row are 1 to 3.</summary>
+	public static Vector2 SquareSpace( int column, int row, Token token ) =>
+		CentredOn( SquareSpaceSize * (column - 0.5), SquareSpaceSize * (row - 0.5), token );
+
+	/// <summary>The middle of one side of a space, and the angle that lays a wall along it.</summary>
+	public static (Vector2 Position, double Angle) SquareEdge( int column, int row, string side, Token token )
+	{
+		var (dx, dy) = side switch { "left" => (-0.5, 0d), "right" => (0.5, 0d), "top" => (0d, -0.5), _ => (0d, 0.5) };
+		return (CentredOn( SquareSpaceSize * (column - 0.5 + dx), SquareSpaceSize * (row - 0.5 + dy), token ), dx == 0 ? 90 : 0);
 	}
 
 	public static void SetRoot( BaseTile tile )
@@ -87,10 +117,10 @@ public static class TileLayout
 	/// Token positions are top-left corners in the token editor's 512x512 picture of the tile.
 	/// Returns a spot on the hex farthest from the tokens already there.
 	/// </summary>
-	public static Vector2 TokenSpot( BaseTile tile )
+	public static Vector2 TokenSpot( BaseTile tile, Token token )
 	{
 		if ( tile is SquareTile )
-			return Enumerable.Range( 0, 9 ).Select( i => SquareSpace( i % 3 + 1, i / 3 + 1 ) )
+			return Enumerable.Range( 0, 9 ).Select( i => SquareSpace( i % 3 + 1, i / 3 + 1, token ) )
 				.OrderByDescending( spot => tile.tokenList.Count == 0
 					? -Math.Pow( spot.X - 230, 2 ) - Math.Pow( spot.Y - 230, 2 )
 					: tile.tokenList.Min( t => Math.Pow( spot.X - t.position.X, 2 ) + Math.Pow( spot.Y - t.position.Y, 2 ) ) )

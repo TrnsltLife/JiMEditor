@@ -30,6 +30,7 @@ static class ScenarioItems
 				return false;
 			case ("get", "scenario"):
 				var settings = Describe( kind, s );
+				settings["coverImage"] = CoverImage.Describe( s.coverImage );
 				settings["collections"] = string.Join( ", ", s.collectionObserver.Select( c => c.Name ) );
 				output.WriteLine( settings.ToString() );
 				return false;
@@ -61,6 +62,8 @@ static class ScenarioItems
 				var placing = new JObject();
 				if ( Option( "--space" ) is { } space )
 					placing["space"] = space;
+				if ( Option( "--edge" ) is { } edge )
+					placing["edge"] = edge;
 				if ( Option( "--at" )?.Split( ',' ) is { } xy )
 				{
 					if ( xy.Length != 2 )
@@ -107,6 +110,12 @@ static class ScenarioItems
 						default: throw new CliException( "A trigger has multi; use yj rename for its name" );
 					}
 				done = "Updated trigger";
+				break;
+			case ("set", "tile"):
+				var flipping = Commands.Pairs( op.Skip( 4 ) );
+				if ( flipping.Count != 1 || flipping["side"]?.ToString().ToUpperInvariant() is not ("A" or "B") )
+					throw new CliException( "A tile has side=A or side=B" );
+				done = FlipTile( Block( s, Arg( 2, "block" ) ), Arg( 3, "tile" ), flipping["side"]!.ToString().ToUpperInvariant() );
 				break;
 			case ("set", "token"):
 				var on = Tile( Block( s, Arg( 2, "block" ) ), Arg( 3, "tile" ) );
@@ -231,14 +240,20 @@ static class ScenarioItems
 				case "space":
 					if ( tile is not SquareTile || Regex.Match( text, "^([1-3]),([1-3])$" ) is not { Success: true } cell )
 						throw new CliException( "space is column,row (each 1 to 3) on a battle tile" );
-					var spot = TileLayout.SquareSpace( int.Parse( cell.Groups[1].Value ), int.Parse( cell.Groups[2].Value ) );
+					var spot = TileLayout.SquareSpace( int.Parse( cell.Groups[1].Value ), int.Parse( cell.Groups[2].Value ), token );
 					(x, y) = (spot.X, spot.Y);
+					break;
+				case "edge":
+					if ( tile is not SquareTile || Regex.Match( text, "^([1-3]),([1-3]),(left|right|top|bottom)$" ) is not { Success: true } line )
+						throw new CliException( "edge is column,row,side on a battle tile; side is left, right, top or bottom" );
+					var (place, turn) = TileLayout.SquareEdge( int.Parse( line.Groups[1].Value ), int.Parse( line.Groups[2].Value ), line.Groups[3].Value, token );
+					(x, y, token.angle) = (place.X, place.Y, turn);
 					break;
 				case "triggeredByName":
 					Commands.RequireTrigger( s, text );
 					token.triggeredByName = text;
 					break;
-				default: throw new CliException( "A token has x, y, angle, space and triggeredByName" );
+				default: throw new CliException( "A token has x, y, angle, space, edge and triggeredByName" );
 			}
 		}
 		token.position = new Vector2( x, y );
@@ -406,6 +421,30 @@ static class ScenarioItems
 		return $"Added tile {number}{side} to \"{block.dataName}\" ({tile.tokenCount} token spaces)";
 	}
 
+	/// <summary>The two sides have different shapes, so the tile and its tokens are placed again.</summary>
+	static string FlipTile( Chapter block, string text, string side )
+	{
+		var tile = Tile( block, text );
+		if ( tile.tileSide == side )
+			return $"Tile {tile.idNumber} already shows side {side}";
+		tile.tileSide = side;
+		if ( tile is SquareTile )
+			return $"Tile {tile.idNumber} now shows side {side}";
+
+		if ( block.isRandomTiles )
+			TileLayout.SetRoot( tile );
+		else
+			TileLayout.Place( tile, block.tileObserver.OfType<BaseTile>().Where( t => t != tile ).ToList() );
+		var tokens = tile.tokenList.ToList();
+		tile.tokenList.Clear();
+		foreach ( var token in tokens )
+		{
+			token.position = TileLayout.TokenSpot( tile, token );
+			tile.tokenList.Add( token );
+		}
+		return $"Tile {tile.idNumber} now shows side {side}; its tokens were placed again. Run yj check";
+	}
+
 	static string AddToken( Scenario s, Chapter block, string tileText, string eventName, string triggeredBy )
 	{
 		var tile = Tile( block, tileText );
@@ -424,8 +463,9 @@ static class ScenarioItems
 			throw new CliException( "The map already has a Starting Position" );
 		Commands.RequireTrigger( s, triggeredBy );
 
-		var token = new Token( TokenType.Search ) { position = TileLayout.TokenSpot( tile ), triggeredByName = triggeredBy };
+		var token = new Token( TokenType.Search ) { triggeredByName = triggeredBy };
 		token.ApplyInteraction( target );
+		token.position = TileLayout.TokenSpot( tile, token ); // needs the token's kind for its size
 		tile.tokenList.Add( token );
 		if ( isStart )
 			tile.isStartTile = true;
@@ -485,11 +525,18 @@ static class ScenarioItems
 				SetCollections( s, change.Value.ToString() );
 				continue;
 			}
+			if ( kind == "scenario" && change.Name == "coverImage" )
+			{
+				s.coverImage = CoverImage.Read( change.Value.ToString() );
+				continue;
+			}
 			if ( !properties.TryGetValue( change.Name, out var property ) )
 				throw new CliException( $"Unknown field \"{change.Name}\". Fields: {string.Join( ", ", properties.Keys )}" );
 			if ( change.Name == "dataName" )
 				throw new CliException( "Use yj rename to change a name" );
 			EventFields.Write( target, property, change.Value );
+			if ( change.Name is "initialScout" or "subsequentScout" && (int)property.GetValue( target )! > 4 )
+				throw new CliException( $"{change.Name} is 0 to 4" );
 			if ( EventFields.TriggerFields.Contains( change.Name ) )
 				Commands.RequireTrigger( s, (string)property.GetValue( target )! );
 		}
@@ -514,12 +561,35 @@ static class ScenarioItems
 	static void SetCollections( Scenario s, string list )
 	{
 		var wanted = list.Split( ',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries )
-			.Select( name => Collection.Values.FirstOrDefault( c => c.Name.Equals( name, StringComparison.OrdinalIgnoreCase ) )
+			.Select( name => name.Equals( "Villains of Eriador", StringComparison.OrdinalIgnoreCase ) ? Collection.FromID( 2 ) // misspelt in the model
+				: Collection.Values.Append( Collection.CUSTOM ).FirstOrDefault( c => c.Name.Equals( name, StringComparison.OrdinalIgnoreCase ) )
 				?? throw new CliException( $"No collection named \"{name}\". See: yj catalog collections" ) )
 			.Append( Collection.CORE_SET ).Distinct().ToList();
 		s.collectionObserver.Clear();
 		foreach ( var collection in wanted )
 			s.collectionObserver.Add( collection );
+		if ( !s.scenarioTypeJourney )
+			SyncTerrain( s );
+	}
+
+	/// <summary>
+	/// Keeps the built-in terrain events of a battle map to the collections in use. The editor adds
+	/// all of them, which its own error check then reports for collections that are off.
+	/// </summary>
+	public static void SyncTerrain( Scenario s )
+	{
+		var placed = s.chapterObserver.SelectMany( c => c.tileObserver.OfType<BaseTile>() ).SelectMany( t => t.tokenList )
+			.Select( t => t.triggerName ).ToHashSet();
+		foreach ( var terrain in Utils.defaultTerrainInteractions )
+		{
+			var present = s.interactionObserver.FirstOrDefault( i => i.dataName == terrain.dataName );
+			var collection = Collection.FromTerrainType( ((InteractionBase)terrain).terrainType );
+			var enabled = collection == Collection.NONE || s.collectionObserver.Contains( collection );
+			if ( enabled && present == null )
+				s.interactionObserver.Add( terrain );
+			else if ( !enabled && present != null && !placed.Contains( present.dataName ) )
+				s.interactionObserver.Remove( present );
+		}
 	}
 
 	static JObject Describe( string kind, object target )

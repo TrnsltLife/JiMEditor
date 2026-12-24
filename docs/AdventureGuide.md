@@ -225,6 +225,12 @@ Things the app does that the field names do not say:
 
 Not in the tool yet: battle maps, campaigns, custom enemy activations and modifiers, and translations.
 
+## Pictures and tile sides
+
+`yj set <file> scenario coverImage=art.jpg` and `yj campaign set <campaign.json> coverImage=art.png` set the
+cover pictures (.png or .jpg; `none` removes one). Tiles are added with their side, as in `208B`;
+`yj set <file> tile "Block" 208A side=B` turns one over.
+
 ## Enemies of your own
 
 `yj add <file> modifier` makes an enemy bonus (more health, armor, fear, immunities). `yj add <file> attacks`
@@ -240,11 +246,14 @@ start. Walls, streams and other terrain are tokens of the built-in `Terrain: ...
 ```
 yj add <file> tile Start 998A
 yj add <file> token Start 998A "Starting Position" --space 1,3
-yj add <file> token Start 998A "Terrain: Wall" --at 160,175 --angle 90
+yj add <file> token Start 998A "Terrain: Wall" --edge 2,2,right
+yj add <file> token Start 998A "Terrain: Stream" --edge 2,1,bottom
 ```
 
-`--space column,row` centres a token on a space. Walls, fences and streams lie between spaces, so give them
-`--at x,y` (spaces are about 171 apart, centred at 60, 230 and 401) and `--angle`.
+`--space column,row` centres a token or terrain piece on a space. Walls, fences, streams and trenches usually
+lie between spaces: `--edge column,row,side` puts one along that side of a space and turns it to match.
+`--at x,y` and `x=`/`y=` give the raw saved position, which is the **top-left corner** of the piece, not its
+centre; a tile is 512 units across.
 
 ## Campaigns
 
