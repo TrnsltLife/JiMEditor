@@ -28,6 +28,10 @@ static class ScenarioItems
 					described["success"] = s.scenarioEndStatus.GetValueOrDefault( ending.dataName );
 				output.WriteLine( described.ToString() );
 				return false;
+			case ("get", "tile"):
+				var holder = Block( s, Arg( 2, "block" ) );
+				output.WriteLine( TileJson( holder, Tile( holder, Arg( 3, "tile" ) ) ).ToString() );
+				return false;
 			case ("get", "scenario"):
 				var settings = Describe( kind, s );
 				settings["coverImage"] = CoverImage.Describe( s.coverImage );
@@ -112,7 +116,7 @@ static class ScenarioItems
 				done = "Updated trigger";
 				break;
 			case ("set", "tile"):
-				done = SetTile( Block( s, Arg( 2, "block" ) ), Arg( 3, "tile" ), Commands.Pairs( op.Skip( 4 ) ) );
+				done = SetTile( s, Block( s, Arg( 2, "block" ) ), Arg( 3, "tile" ), Commands.Pairs( op.Skip( 4 ) ) );
 				break;
 			case ("set", "token"):
 				var on = Tile( Block( s, Arg( 2, "block" ) ), Arg( 3, "tile" ) );
@@ -407,6 +411,12 @@ static class ScenarioItems
 		tile.tileSide = side;
 		tile.useGraphic = s.useTileGraphics;
 		tile.ChangeColor( block.tileObserver.Count );
+		at = (JObject?)at?.DeepClone();
+		if ( at?["flavorBookData"] is { } words )
+		{
+			SetTileText( s, tile, words );
+			at.Remove( "flavorBookData" );
+		}
 		if ( at is { HasValues: true } )
 			PutTile( s.chapterObserver.SelectMany( c => c.tileObserver.OfType<BaseTile>() ), block, tile, at );
 		else if ( square )
@@ -420,12 +430,27 @@ static class ScenarioItems
 		return $"Added tile {number}{side} to \"{block.dataName}\" ({tile.tokenCount} token spaces)";
 	}
 
-	static string SetTile( Chapter block, string text, JObject changes )
+	/// <summary>The editor's "Exploration Text", shown when the tile is explored.</summary>
+	static void SetTileText( Scenario s, BaseTile tile, JToken text )
+	{
+		if ( tile is not HexTile hex )
+			throw new CliException( "A battle map tile has no exploration text" );
+		Commands.Tracked( s, hex, () => hex.flavorBookData.pages[0] = text.ToString() );
+	}
+
+	static string SetTile( Scenario s, Chapter block, string text, JObject changes )
 	{
 		if ( changes.Count == 0 )
-			throw new CliException( "A tile has side, x, y and angle" );
+			throw new CliException( "A tile has side, x, y, angle and flavorBookData" );
 		var tile = Tile( block, text );
 		var at = (JObject)changes.DeepClone();
+		if ( at["flavorBookData"] is { } words )
+		{
+			SetTileText( s, tile, words );
+			at.Remove( "flavorBookData" );
+			if ( !at.HasValues )
+				return $"Set the exploration text of tile {tile.idNumber}{tile.tileSide}";
+		}
 		var side = at["side"]?.ToString().ToUpperInvariant() ?? tile.tileSide;
 		if ( side is not ("A" or "B") )
 			throw new CliException( "A tile has side=A or side=B" );
@@ -469,7 +494,7 @@ static class ScenarioItems
 				? n : throw new CliException( $"{key} must be a number" );
 		}
 		if ( at.Properties().FirstOrDefault( p => p.Name is not ("x" or "y" or "angle") ) is { } unknown )
-			throw new CliException( $"Unknown tile field \"{unknown.Name}\". A tile has side, x, y and angle" );
+			throw new CliException( $"Unknown tile field \"{unknown.Name}\". A tile has side, x, y, angle and flavorBookData" );
 		var placed = others.Contains( tile );
 		if ( !placed && (at["x"] == null || at["y"] == null) )
 			throw new CliException( "Give both x and y" );
@@ -652,33 +677,34 @@ static class ScenarioItems
 		}
 	}
 
+	static JObject TileJson( Chapter block, BaseTile t )
+	{
+		var tile = new JObject { ["tile"] = t.idNumber + t.tileSide };
+		if ( !block.isRandomTiles )
+		{
+			tile["x"] = Math.Round( t.position.X, 4 );
+			tile["y"] = Math.Round( t.position.Y, 4 );
+			tile["angle"] = t.angle;
+		}
+		if ( t is HexTile hex )
+			tile["flavorBookData"] = hex.flavorBookData.pages[0];
+		tile["tokenSpaces"] = t.tokenCount;
+		tile["tokens"] = new JArray( t.tokenList.Select( k => new JObject
+		{
+			["type"] = k.tokenType.ToString(),
+			["event"] = k.triggerName,
+			["triggeredBy"] = k.triggeredByName,
+		} ) );
+		return tile;
+	}
+
 	static JObject Describe( string kind, object target )
 	{
 		var result = new JObject();
 		foreach ( var property in EventFields.Of( kind ) )
 			result[property.Name] = EventFields.Read( target, property );
 		if ( target is Chapter block )
-			result["tiles"] = new JArray( block.tileObserver.OfType<BaseTile>().Select( t =>
-			{
-				var tile = new JObject { ["tile"] = t.idNumber + t.tileSide };
-				if ( !block.isRandomTiles )
-				{
-					tile["x"] = Math.Round( t.position.X, 4 );
-					tile["y"] = Math.Round( t.position.Y, 4 );
-					tile["angle"] = t.angle;
-				}
-				tile.Merge( new JObject
-				{
-				["tokenSpaces"] = t.tokenCount,
-				["tokens"] = new JArray( t.tokenList.Select( k => new JObject
-				{
-					["type"] = k.tokenType.ToString(),
-					["event"] = k.triggerName,
-					["triggeredBy"] = k.triggeredByName,
-				} ) ),
-				} );
-				return tile;
-			} ) );
+			result["tiles"] = new JArray( block.tileObserver.OfType<BaseTile>().Select( t => TileJson( block, t ) ) );
 		if ( target is TextBookData resolution )
 			result.AddFirst( new JProperty( "dataName", resolution.dataName ) );
 		return result;

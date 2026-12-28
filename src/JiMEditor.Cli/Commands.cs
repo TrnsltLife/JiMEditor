@@ -26,6 +26,7 @@ public static class Commands
 		  yj refs   <file> event|trigger "Name"        what refers to it
 		  yj get    <file> event|block|objective|resolution "Name"
 		  yj get    <file> scenario
+		  yj get    <file> tile "Block" 208A
 		  yj add    <file> event|block|objective|resolution --json <file or ->  (or the JSON itself)
 		  yj add    <file> trigger "Name" [--multi]
 		  yj add    <file> tile "Block" 208A [x=.. y=.. angle=..]
@@ -39,6 +40,7 @@ public static class Commands
 		  yj set    <file> event|block|objective|resolution|trigger "Name" field=value ...
 		  yj set    <file> scenario field=value ...
 		  yj set    <file> tile "Block" 208A side=B x=.. y=.. angle=..   as list tiles shows them
+		  yj set    <file> tile "Block" 208A flavorBookData="..."    text shown when the tile is explored
 		  yj set    <file> scenario coverImage=picture.jpg
 		  yj set    <file> token "Block" 208A "Event" x=.. y=.. angle=.. triggeredByName=..
 		                                             "Event#2" is the second token for the same event

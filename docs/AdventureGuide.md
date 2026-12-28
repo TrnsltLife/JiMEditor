@@ -277,6 +277,13 @@ its objects: `"tiles": [{"tile":"301B","x":480,"y":332.5538,"angle":120}]`. Toke
 of 60 (negative turns it the other way, as the editor saves it). Run `yj check` after placing tiles yourself: it reports overlaps and gaps. Random blocks have no
 positions, since the app arranges them.
 
+## Tile exploration text
+
+A hex tile can have its own text, shown when players explore it (the editor's "Exploration Text"):
+`yj set <file> tile Start 200A flavorBookData="The road is churned to mud."`. An empty value removes it.
+`yj get <file> tile Start 200A` reads it back, and tile entries of a new block accept it too. Battle map
+tiles have none. This is separate from a tile block's `flavorBookData`, which belongs to the whole block.
+
 ## Pictures and tile sides
 
 `yj set <file> scenario coverImage=art.jpg` and `yj campaign set <campaign.json> coverImage=art.png` set the

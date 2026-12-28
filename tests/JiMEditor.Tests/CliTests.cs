@@ -321,6 +321,23 @@ public class CliTests
 		Assert.NotEqual( 0, Run( "", "set", file, "tile", "Start", "300A", "x=10" ).Code );
 	} );
 
+	[Fact]
+	public void TileExplorationText_CanBeSetChangedReadAndCleared() => WithScenario( file =>
+	{
+		MustRun( file, """
+			[["add","tile","Start","200A"],["set","tile","Start","200A","flavorBookData=Mud."],
+			["add","trigger","go"],["add","block",{"dataName":"Later","triggeredBy":"go","tiles":[{"tile":"301A","flavorBookData":"Ash."}]}]]
+			""" );
+		string Text( string block, string tile ) => (string)JObject.Parse( Run( "", "get", file, "tile", block, tile ).Out )["flavorBookData"]!;
+		Assert.Equal( "Mud.", Text( "Start", "200A" ) );
+		Assert.Equal( "Ash.", Text( "Later", "301A" ) );
+
+		Assert.Equal( 0, Run( "", "set", file, "tile", "Start", "200A", "flavorBookData=Stones." ).Code );
+		Assert.Equal( "Stones.", Text( "Start", "200A" ) );
+		Assert.Equal( 0, Run( "", "set", file, "tile", "Start", "200A", "flavorBookData=" ).Code );
+		Assert.Equal( "", Text( "Start", "200A" ) );
+	} );
+
 	static void MustRun( string file, string script )
 	{
 		var result = Run( script.Replace( '\'', '"' ), "apply", file, "-" );
