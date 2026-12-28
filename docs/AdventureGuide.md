@@ -50,6 +50,39 @@ Everything is wired by trigger names. Design these first.
 - A branch event picks an event or trigger depending on whether a trigger has fired.
 - Campaign triggers carry over to later scenarios in the campaign.
 
+### Pattern: pick one of several quest lines at random
+
+Use this when each game should get one of two or more versions of a task (option A or B), and the task
+must appear. It relies on the rule above: several events on one normal trigger, and only one runs.
+
+1. Make a normal trigger, `DF1: pick`. Fire it when the area opens, for example from a silent MultiEvent
+   that fires both the block's reveal trigger and `DF1: pick`.
+2. Add one silent MultiEvent per option, each with `triggerName` `DF1: pick`, each firing its own trigger:
+   `DF1A: Multi: Pick` fires `DF1A: begin`, `DF1B: Multi: Pick` fires `DF1B: begin`.
+3. Put each option's quest giver token on the same spot, hidden until its own `begin` trigger. Only one
+   ever appears. A tile block that is not on the table yet shows the token when it is placed.
+4. Hide that option's other tokens until the quest giver has been talked to.
+
+```json
+{ "dataName": "DF1A: Multi: Pick", "interactionType": "MultiEvent", "triggerName": "DF1: pick",
+  "usingTriggers": true, "triggerList": ["DF1A: begin"], "isSilent": true }
+```
+
+**Variant: replace a token that is already there.** Put two Replace events on the `pick` trigger, each
+with the same `eventToReplace` (say, a signpost) and a different `replaceWithEvent` (a quest giver). No
+`begin` triggers or hidden tokens are needed. The replaced event needs `isPersistent` if players can use
+it first.
+
+Rules:
+
+- Keep the `pick` trigger **normal**. A multi-trigger runs every listener, so every option appears.
+- Give it **no other kind of listener**. A hidden token or tile block waiting on it stops the events.
+- Stacking tokens can exceed a tile's token spaces, which needs "ignore token limits". Stack only tokens
+  that can never be visible together.
+
+**Quest giver to receiver.** Make the giver a persistent Text event whose `persistentText` repeats the
+task. When the task is done, a Replace event swaps it for the receiver on the same spot.
+
 ## 4. Tile blocks and tiles
 
 - The "Start" block appears at the beginning. Every other block needs a "triggered by" trigger.
@@ -87,6 +120,10 @@ the Flavor Text and Event Text" box. Each event name can be on as many tokens as
 **Random groups.** Name several token events `... GRP1` and give a block the group GRP1 and a count.
 The app places that many, chosen at random, in the block's free token spaces. Never put something the
 story needs in a group with more events than the count: it may not appear.
+
+A spot is free only if it is well clear of every fixed token in the block, **hidden ones included**. With
+none free, the app places nothing and reports no error, and "ignore token limits" does not help. For
+anything the story needs, use the quest line pattern in section 3 instead.
 
 ## 6. Event types
 
