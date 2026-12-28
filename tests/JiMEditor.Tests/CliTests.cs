@@ -338,6 +338,26 @@ public class CliTests
 		Assert.Equal( "", Text( "Start", "200A" ) );
 	} );
 
+	[Fact]
+	public void TileExploreTrigger_CanBeSetReadRenamedAndCleared() => WithScenario( file =>
+	{
+		MustRun( file, """
+			[["add","trigger","go"],["add","trigger","found"],["add","tile","Start","200A"],
+			["add","block",{"dataName":"Later","triggeredBy":"go","tiles":[{"tile":"301A","exploreTrigger":"found"}]}],
+			["set","tile","Start","200A","exploreTrigger=found"],["rename","trigger","found","well found"]]
+			""" );
+		string Trigger( string block, string tile ) => (string)JObject.Parse( Run( "", "get", file, "tile", block, tile ).Out )["exploreTrigger"]!;
+		Assert.Equal( "well found", Trigger( "Start", "200A" ) );
+		Assert.Equal( "well found", Trigger( "Later", "301A" ) );
+		Assert.NotEqual( 0, Run( "", "set", file, "tile", "Start", "200A", "exploreTrigger=nothing" ).Code );
+
+		MustRun( file, "[['set','block','Start','isPreExplored=true']]" );
+		Assert.Contains( "begins explored", Run( "", "check", file ).Out );
+
+		Assert.Equal( 0, Run( "", "set", file, "tile", "Start", "200A", "exploreTrigger=" ).Code );
+		Assert.Equal( "None", Trigger( "Start", "200A" ) );
+	} );
+
 	static void MustRun( string file, string script )
 	{
 		var result = Run( script.Replace( '\'', '"' ), "apply", file, "-" );

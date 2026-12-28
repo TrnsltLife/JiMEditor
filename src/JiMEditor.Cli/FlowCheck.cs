@@ -66,6 +66,9 @@ public static class FlowCheck
 		var startTiles = start?.tileObserver.OfType<BaseTile>().ToList();
 		if ( startTiles is { Count: > 0 } && !startTiles.Any( t => t.isStartTile ) )
 			warnings.Add( "No tile in the Start block has the Starting Position." );
+		if ( start is { isPreExplored: true } )
+			foreach ( var tile in startTiles!.Where( t => t.triggerName != "None" ) )
+				warnings.Add( $"Tile {tile.idNumber}{tile.tileSide} fires \"{tile.triggerName}\" when explored, but the Start block begins explored." );
 	}
 
 	static void CheckThreats( Scenario s, List<string> warnings )

@@ -174,7 +174,7 @@ public static class EventFields
 	public static readonly Dictionary<string, (Type Type, string[] Fields)> Kinds = new( StringComparer.OrdinalIgnoreCase )
 	{
 		["block"] = (typeof( Chapter ), ["dataName", "flavorBookData", "triggeredBy", "exploreTrigger", "exploredAllTilesTrigger",
-			"isRandomTiles", "isDynamic", "randomInteractionGroup", "randomInteractionGroupCount"]),
+			"isRandomTiles", "isDynamic", "isPreExplored", "randomInteractionGroup", "randomInteractionGroupCount"]),
 		["objective"] = (typeof( Objective ), ["dataName", "objectiveReminder", "textBookData", "skipSummary", "triggeredByName",
 			"triggerName", "nextTrigger", "loreReward", "xpReward", "threatReward"]),
 		["scenario"] = (typeof( Scenario ), ["scenarioName", "introBookData", "specialInstructions", "objectiveName", "threatMax",
@@ -188,6 +188,7 @@ public static class EventFields
 	public static string Describe( string kind, string field ) => (kind, field) switch
 	{
 		("block", "dataName") => "Unique tile block name.",
+		("block", "isPreExplored") => "Start block only: its tiles begin explored, with no exploration token (the default).",
 		("objective", "dataName") => "Unique objective name.",
 		("objective", "textBookData") => "Summary popup shown when the objective starts.",
 		("objective", "triggerName") => "Trigger that completes the objective.",

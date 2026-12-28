@@ -41,6 +41,7 @@ public static class Commands
 		  yj set    <file> scenario field=value ...
 		  yj set    <file> tile "Block" 208A side=B x=.. y=.. angle=..   as list tiles shows them
 		  yj set    <file> tile "Block" 208A flavorBookData="..."    text shown when the tile is explored
+		  yj set    <file> tile "Block" 208A exploreTrigger="Name"   fired when the tile is explored
 		  yj set    <file> scenario coverImage=picture.jpg
 		  yj set    <file> token "Block" 208A "Event" x=.. y=.. angle=.. triggeredByName=..
 		                                             "Event#2" is the second token for the same event

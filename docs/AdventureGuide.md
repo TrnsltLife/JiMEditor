@@ -277,12 +277,19 @@ its objects: `"tiles": [{"tile":"301B","x":480,"y":332.5538,"angle":120}]`. Toke
 of 60 (negative turns it the other way, as the editor saves it). Run `yj check` after placing tiles yourself: it reports overlaps and gaps. Random blocks have no
 positions, since the app arranges them.
 
-## Tile exploration text
+## Exploring a tile
 
 A hex tile can have its own text, shown when players explore it (the editor's "Exploration Text"):
 `yj set <file> tile Start 200A flavorBookData="The road is churned to mud."`. An empty value removes it.
 `yj get <file> tile Start 200A` reads it back, and tile entries of a new block accept it too. Battle map
 tiles have none. This is separate from a tile block's `flavorBookData`, which belongs to the whole block.
+
+A hex tile can also fire a trigger when explored: `yj set <file> tile Start 200A exploreTrigger="found the well"`.
+Add the trigger first; `None` removes it. A block's own `exploreTrigger` fires on the first tile explored in that
+block, whichever it is.
+
+The Start block begins explored unless you set `yj set <file> block Start isPreExplored=false`, and while it does,
+its tiles never fire their triggers.
 
 ## Pictures and tile sides
 

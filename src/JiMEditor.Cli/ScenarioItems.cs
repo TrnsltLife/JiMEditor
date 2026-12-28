@@ -412,11 +412,8 @@ static class ScenarioItems
 		tile.useGraphic = s.useTileGraphics;
 		tile.ChangeColor( block.tileObserver.Count );
 		at = (JObject?)at?.DeepClone();
-		if ( at?["flavorBookData"] is { } words )
-		{
-			SetTileText( s, tile, words );
-			at.Remove( "flavorBookData" );
-		}
+		if ( at != null )
+			SetTileContent( s, tile, at );
 		if ( at is { HasValues: true } )
 			PutTile( s.chapterObserver.SelectMany( c => c.tileObserver.OfType<BaseTile>() ), block, tile, at );
 		else if ( square )
@@ -430,27 +427,39 @@ static class ScenarioItems
 		return $"Added tile {number}{side} to \"{block.dataName}\" ({tile.tokenCount} token spaces)";
 	}
 
-	/// <summary>The editor's "Exploration Text", shown when the tile is explored.</summary>
-	static void SetTileText( Scenario s, BaseTile tile, JToken text )
+	/// <summary>
+	/// Takes what happens on exploring a tile out of <paramref name="changes"/> and applies it: the editor's
+	/// "Exploration Text" and "Fire This Trigger When Explored".
+	/// </summary>
+	static void SetTileContent( Scenario s, BaseTile tile, JObject changes )
 	{
-		if ( tile is not HexTile hex )
-			throw new CliException( "A battle map tile has no exploration text" );
-		Commands.Tracked( s, hex, () => hex.flavorBookData.pages[0] = text.ToString() );
+		if ( changes["flavorBookData"] is { } text )
+		{
+			if ( tile is not HexTile hex )
+				throw new CliException( "A battle map tile has no exploration text" );
+			Commands.Tracked( s, hex, () => hex.flavorBookData.pages[0] = text.ToString() );
+			changes.Remove( "flavorBookData" );
+		}
+		if ( changes["exploreTrigger"] is { } value )
+		{
+			var trigger = value.ToString() is { Length: > 0 } name ? name : "None";
+			if ( tile is not HexTile && trigger != "None" )
+				throw new CliException( "A battle map is never explored, so its tiles cannot fire a trigger" );
+			Commands.RequireTrigger( s, trigger );
+			tile.triggerName = trigger;
+			changes.Remove( "exploreTrigger" );
+		}
 	}
 
 	static string SetTile( Scenario s, Chapter block, string text, JObject changes )
 	{
 		if ( changes.Count == 0 )
-			throw new CliException( "A tile has side, x, y, angle and flavorBookData" );
+			throw new CliException( "A tile has side, x, y, angle, flavorBookData and exploreTrigger" );
 		var tile = Tile( block, text );
 		var at = (JObject)changes.DeepClone();
-		if ( at["flavorBookData"] is { } words )
-		{
-			SetTileText( s, tile, words );
-			at.Remove( "flavorBookData" );
-			if ( !at.HasValues )
-				return $"Set the exploration text of tile {tile.idNumber}{tile.tileSide}";
-		}
+		SetTileContent( s, tile, at );
+		if ( !at.HasValues )
+			return $"Updated tile {tile.idNumber}{tile.tileSide}";
 		var side = at["side"]?.ToString().ToUpperInvariant() ?? tile.tileSide;
 		if ( side is not ("A" or "B") )
 			throw new CliException( "A tile has side=A or side=B" );
@@ -494,7 +503,7 @@ static class ScenarioItems
 				? n : throw new CliException( $"{key} must be a number" );
 		}
 		if ( at.Properties().FirstOrDefault( p => p.Name is not ("x" or "y" or "angle") ) is { } unknown )
-			throw new CliException( $"Unknown tile field \"{unknown.Name}\". A tile has side, x, y, angle and flavorBookData" );
+			throw new CliException( $"Unknown tile field \"{unknown.Name}\". A tile has side, x, y, angle, flavorBookData and exploreTrigger" );
 		var placed = others.Contains( tile );
 		if ( !placed && (at["x"] == null || at["y"] == null) )
 			throw new CliException( "Give both x and y" );
@@ -630,6 +639,8 @@ static class ScenarioItems
 		{
 			if ( changes.ContainsKey( "flavorBookData" ) )
 				block.noFlavorText = block.flavorBookData.pages[0] == "";
+			if ( block.isPreExplored && block.dataName != "Start" && changes.ContainsKey( "isPreExplored" ) )
+				throw new CliException( "Only the Start block can begin explored" );
 			block.usesRandomGroups = block.randomInteractionGroup != "None";
 			if ( block.usesRandomGroups && block.randomInteractionGroupCount == 0 )
 				throw new CliException( "Set randomInteractionGroupCount along with randomInteractionGroup" );
@@ -688,6 +699,7 @@ static class ScenarioItems
 		}
 		if ( t is HexTile hex )
 			tile["flavorBookData"] = hex.flavorBookData.pages[0];
+		tile["exploreTrigger"] = t.triggerName;
 		tile["tokenSpaces"] = t.tokenCount;
 		tile["tokens"] = new JArray( t.tokenList.Select( k => new JObject
 		{
