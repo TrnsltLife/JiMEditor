@@ -446,10 +446,11 @@ public partial class ChapterPropertiesWindow : Window
 			acc + ( ( cur.idNumber == 998 || cur.idNumber == 999 ) ? 33 : ( cur.idNumber / 100 ) % 10 ) );
 		SpaceInfoText.Text = $"There are {numspaces} total spaces available on this Block's tiles to place Tokens.";
 
-		var max = Math.Min( _numInters, numspaces - fixedTokenCount );
+		// Fixed tokens can outnumber the spaces when token limits are ignored.
+		var max = Math.Max( 0, Math.Min( _numInters, numspaces - fixedTokenCount ) );
 		NumIntersUsedLabel.Text = $"Randomly use how many of the Events from the selected Interaction Group, up to a maximum of {max}:";
 
-		max = Math.Min( _requestedInters, max );
+		max = Math.Clamp( _requestedInters, 0, max );
 		_suppressNumText = true;
 		NumIntersUsedTextBox.Text = max.ToString();
 		_suppressNumText = false;

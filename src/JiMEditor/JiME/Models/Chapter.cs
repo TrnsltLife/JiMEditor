@@ -125,7 +125,8 @@ namespace JiME
 			get => _randomInteractionGroupCount;
 			set
 			{
-				_randomInteractionGroupCount = value;
+				// A negative count, which older editors could save, breaks the app when it builds the block.
+				_randomInteractionGroupCount = Math.Max( 0, value );
 				PropChanged( "randomInteractionGroupCount" );
 			}
 		}
