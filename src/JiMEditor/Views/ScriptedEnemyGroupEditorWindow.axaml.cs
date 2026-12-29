@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using JiMEditor.Avalonia;
 using JiMEditor.Avalonia.EventDialog;
@@ -44,6 +45,8 @@ public partial class ScriptedEnemyGroupEditorWindow : Window
 		Loaded -= OnLoaded;
 		ActivationCombo.ItemsSource = _scenario.activationsObserver;
 		ModifierCombo.ItemsSource = _scenario.monsterModifierObserver;
+		// A loaded file only stores a custom bonus's id, so swap in the scenario's full definition.
+		_monster.LoadCustomModifiers( _scenario.monsterModifierObserver );
 		ModifiersItems.ItemsSource = _monster.modifierList;
 		FillUiFromMonster();
 		ScenarioCollectionAvailability.ApplyScriptedEnemyGroupEditor( _scenario, this );
@@ -281,7 +284,31 @@ public partial class ScriptedEnemyGroupEditorWindow : Window
 		if ( mod.sorcery != 0 ) mods.Add( ( mod.sorcery > 0 ? "+" : "" ) + mod.sorcery + " Sorcery" );
 		if ( mod.damage != 0 ) mods.Add( ( mod.damage > 0 ? "+" : "" ) + mod.damage + " Damage" );
 		if ( mod.fear != 0 ) mods.Add( ( mod.fear > 0 ? "+" : "" ) + mod.fear + " Fear" );
+		AddImmunities( "Immune to ", mod.immuneCleave, mod.immuneLethal, mod.immunePierce, mod.immuneSmite, mod.immuneStun, mod.immuneSunder );
+		AddImmunities( "Fake immunity to ", mod.fakeCleave, mod.fakeLethal, mod.fakePierce, mod.fakeSmite, mod.fakeStun, mod.fakeSunder );
 		ModifierDescriptionText.Text = mod.name + ": " + string.Join( "; ", mods );
+
+		void AddImmunities( string label, params bool[] flags )
+		{
+			string[] attacks = { "Cleave", "Lethal", "Pierce", "Smite", "Stun", "Sunder" };
+			var names = attacks.Where( ( _, i ) => flags[i] ).ToList();
+			if ( names.Count > 0 ) mods.Add( label + string.Join( ", ", names ) );
+		}
+	}
+
+	// Hovering over an added bonus describes it; leaving goes back to the one picked in the list.
+	void ModifierItem_OnPointerEntered( object? sender, PointerEventArgs e )
+	{
+		if ( sender is Control { DataContext: MonsterModifier mod } )
+			UpdateModifierDescription( mod );
+	}
+
+	void ModifierItem_OnPointerExited( object? sender, PointerEventArgs e )
+	{
+		if ( ModifierCombo.SelectedItem is MonsterModifier mod )
+			UpdateModifierDescription( mod );
+		else
+			ModifierDescriptionText.Text = "";
 	}
 
 	static int ParseInt( string? text, int fallback ) =>

@@ -273,7 +273,8 @@
 							</ItemsControl.ItemsPanel>
 							<ItemsControl.ItemTemplate>
 								<DataTemplate>
-									<Border Classes="callout" Background="{StaticResource bgButtonColor}" Margin="0,0,5,5">
+									<Border Classes="callout" Background="{StaticResource bgButtonColor}" Margin="0,0,5,5"
+										        PointerEntered="ModifierItem_OnPointerEntered" PointerExited="ModifierItem_OnPointerExited">
 										<StackPanel Orientation="Horizontal">
 											<TextBlock Text="{Binding dataName}" Classes="subText" Foreground="White" VerticalAlignment="Center"/>
 											<Button Background="{StaticResource bgCancelDelete}" Foreground="White" Margin="10,0,0,0" Height="32" Width="32" Click="RemoveModifierButton_OnClick">

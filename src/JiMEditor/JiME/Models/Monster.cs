@@ -602,7 +602,7 @@ namespace JiME
             {
 				if (modifierList[i].id >= MonsterModifier.START_OF_CUSTOM_MODIFIERS)
 				{
-					MonsterModifier modData = customModifiers.First(it => it.id == modifierList[i].id);
+					MonsterModifier modData = customModifiers.FirstOrDefault(it => it.id == modifierList[i].id);
 					if (modData != null)
 					{
                         modifierList[i] = modData;
