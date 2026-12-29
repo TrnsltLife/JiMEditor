@@ -4,7 +4,7 @@ A guide for people and AI agents making scenarios for the Your Journey companion
 player for *Journeys in Middle-earth*. It explains how the pieces fit. For exact fields and current
 lists, ask the tool instead of relying on this page: `yj schema`, `yj catalog`.
 
-Sources: the editor and companion app code (file format 1.40, editor 0.51), the sample scenarios
+Sources: the editor and companion app code (file format 1.41, editor 0.51), the sample scenarios
 (The Watch at Weathertop, Shadows of Mirkwood) and the original 2020 wiki. Where the wiki and the
 code disagree, this guide follows the code.
 

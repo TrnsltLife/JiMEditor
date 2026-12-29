@@ -58,7 +58,7 @@ Investigation on **master** in `../JiMEditor` showed:
 ## `.jime` file format (actual definition today)
 
 - **On disk:** JSON with **indented** formatting (`JsonConvert.SerializeObject(..., Formatting.Indented)` in [FileManager.Save](../JiMEditor/Common/FileManager.cs)).
-- **Root DTO:** [FileManager](../JiMEditor/Common/FileManager.cs) — includes `fileVersion` (from [Utils.formatVersion](../JiMEditor/Common/Common.cs), currently `"1.40"`), GUIDs, lists of interactions, triggers, objectives, chapters, etc.
+- **Root DTO:** [FileManager](../JiMEditor/Common/FileManager.cs) — includes `fileVersion` (from [Utils.formatVersion](../JiMEditor/Common/Common.cs), currently `"1.41"`), GUIDs, lists of interactions, triggers, objectives, chapters, etc.
 - **Polymorphism:** Custom `JsonConverter` types (e.g. [InteractionListConverter](../JiMEditor/Common/InteractionListConverter.cs) discriminates on `interactionType` integer). Other converters: tiles, collections, activations, monster modifiers, etc.
 - **Rich text in JSON:** Strings use a **custom pseudo-HTML** (see **Master branch** § `JiMETextFormat`): `<font="Icon">…</font>`, `<b>`, `<i>`, paragraph breaks as `\r\n\r\n`, with icon runs mapped to a font named **LoTR JiME Icons**.
 
