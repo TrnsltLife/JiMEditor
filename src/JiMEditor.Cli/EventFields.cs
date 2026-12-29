@@ -50,6 +50,7 @@ public static class EventFields
 		["xpReward"] = "XP given when the event activates.",
 		["threatReward"] = "Threat removed when the event activates.",
 		["isReusable"] = "true: a random group may place this event again in a later tile block.",
+		["isAlwaysAdded"] = "true: a random group places this event in every game, in a random space.",
 		["isPersistent"] = "Text events: the token stays on the board after use.",
 		["persistentText"] = "Text shown on later visits to a persistent token.",
 		["testAttribute"] = "Stat the hero tests.",

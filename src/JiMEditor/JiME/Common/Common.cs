@@ -81,6 +81,7 @@ namespace JiME
 
 		TerrainType terrainType { get; set; }
 		bool isReusable { get; set; }
+		bool isAlwaysAdded { get; set; }
 	}
 
 	public class Translatable

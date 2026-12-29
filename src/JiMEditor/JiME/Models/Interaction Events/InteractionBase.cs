@@ -21,7 +21,7 @@ namespace JiME
 		}
 
 		string _dataName, _triggerName, _triggerAfterName, _tokenInteractionText;
-		bool _isTokenInteraction, _isReusable;
+		bool _isTokenInteraction, _isReusable, _isAlwaysAdded;
 		int _loreReward, _xpReward, _threatReward;
 		TokenType _tokenType;
 		PersonType _personType;
@@ -46,6 +46,7 @@ namespace JiME
 			interact.interactionType = this.interactionType;
 			interact.tokenInteractionText = this.tokenInteractionText;
 			interact.isReusable = this.isReusable;
+			interact.isAlwaysAdded = this.isAlwaysAdded;
 		}
 
 		public string dataName
@@ -159,6 +160,17 @@ namespace JiME
 		}
 
 
+		/// <summary>A random group always places this event, somewhere in the tile block.</summary>
+		public bool isAlwaysAdded
+		{
+			get => _isAlwaysAdded;
+			set
+			{
+				_isAlwaysAdded = value;
+				NotifyPropertyChanged( "isAlwaysAdded" );
+			}
+		}
+
 		public InteractionType interactionType { get; set; }
 
 		public event PropertyChangedEventHandler PropertyChanged;
@@ -181,6 +193,7 @@ namespace JiME
 			loreReward = xpReward = threatReward = 0;
 			tokenInteractionText = "";
 			isReusable = false;
+			isAlwaysAdded = false;
 		}
 
 		public void NotifyPropertyChanged( string propName )

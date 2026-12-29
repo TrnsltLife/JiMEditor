@@ -117,6 +117,12 @@ Terrain (`yj catalog terrain`), and Start (where heroes begin).
 `isPersistent` keeps the token on the board. `hasActivated` is the editor's "Skip the Interaction button and
 the Flavor Text and Event Text" box. Each event name can be on as many tokens as you like.
 
+**Always added.** `isAlwaysAdded` on a group event makes it appear in every game, in a random space. It counts
+toward the block's number, and all such events are placed even if there are more of them than that, doubling
+up if no space is free. A reusable one goes in every block using its group; otherwise it goes in the first
+such block (Start, then list order), so give it its own group to choose the block. Needs a companion app that
+knows the setting; older ones treat the event like any other in the group.
+
 **Random groups.** Name several token events `... GRP1` and give a block the group GRP1 and a count.
 The app places that many, chosen at random, in the block's free token spaces. Never put something the
 story needs in a group with more events than the count: it may not appear.

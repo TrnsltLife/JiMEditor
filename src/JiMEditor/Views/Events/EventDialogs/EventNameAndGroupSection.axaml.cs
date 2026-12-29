@@ -25,6 +25,7 @@ public partial class EventNameAndGroupSection : UserControl
 			return;
 		NameTextBox.Text = _interaction.dataName ?? "";
 		IsReusableCheckBox.IsChecked = _interaction.isReusable;
+		IsAlwaysAddedCheckBox.IsChecked = _interaction.isAlwaysAdded;
 		UpdateGroupUi();
 	}
 
@@ -34,6 +35,7 @@ public partial class EventNameAndGroupSection : UserControl
 			return;
 		_interaction.dataName = NameTextBox.Text ?? "";
 		_interaction.isReusable = IsReusableCheckBox.IsChecked == true;
+		_interaction.isAlwaysAdded = IsAlwaysAddedCheckBox.IsChecked == true;
 	}
 
 	void NameTextBox_OnTextChanged( object? sender, TextChangedEventArgs e )
@@ -52,11 +54,13 @@ public partial class EventNameAndGroupSection : UserControl
 		{
 			GroupInfoText.Text = "This Event is in the following group: " + groupKey;
 			IsReusableCheckBox.IsVisible = true;
+			IsAlwaysAddedCheckBox.IsVisible = true;
 		}
 		else
 		{
 			GroupInfoText.Text = "This Event is in the following group: None";
 			IsReusableCheckBox.IsVisible = false;
+			IsAlwaysAddedCheckBox.IsVisible = false;
 		}
 	}
 

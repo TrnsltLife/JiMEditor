@@ -439,7 +439,10 @@ public partial class ChapterPropertiesWindow : Window
 		if ( chapter.tileObserver.Count > 0 )
 			fixedTokenCount = chapter.tileObserver.Select( x => (BaseTile)x ).Select( x => x.tokenList.Count ).Aggregate( ( acc, cur ) => acc + cur );
 
-		SelectedInfoText.Text = $"There are {_numInters} Events in the selected Group.";
+		var group = RandInterCombo.SelectedItem as string;
+		var always = scenario.interactionObserver.Count( x => x.isAlwaysAdded && x.isTokenInteraction && group != null && x.dataName.EndsWith( group ) );
+		SelectedInfoText.Text = $"There are {_numInters} Events in the selected Group."
+			+ (always > 0 ? $" {always} of them {(always == 1 ? "is" : "are")} always added." : "");
 		FixedCountText.Text = $"There are {fixedTokenCount} fixed Tokens in this Block.";
 
 		var numspaces = chapter.tileObserver.Aggregate( 0, ( acc, cur ) =>

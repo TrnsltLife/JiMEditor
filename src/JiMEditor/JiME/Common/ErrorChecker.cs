@@ -105,6 +105,7 @@ namespace JiME
 			CheckTileLayout( scenario, warnings );
 			CheckDefaultPlayerTexts( scenario, warnings );
 			CheckTokenLimits( scenario, warnings );
+			CheckAlwaysAddedEvents( scenario, warnings );
 			CheckDisabledCollections( scenario, warnings );
 
 			WarningItems = warnings;
@@ -608,6 +609,53 @@ namespace JiME
 
 		static bool IsExactDefault( string? text, string expected ) =>
 			string.Equals( text?.Trim(), expected, StringComparison.Ordinal );
+
+		/// <summary>
+		/// The app places an "always add" event of a random group in the first block built that uses the group
+		/// (Start, then list order), or in every such block if the event is reusable, whether or not there is room.
+		/// </summary>
+		void CheckAlwaysAddedEvents( Scenario s, List<ErrorCheckWarning> warnings )
+		{
+			var blocks = s.chapterObserver.OrderBy( c => c.dataName == "Start" ? 0 : 1 )
+				.Where( c => c.usesRandomGroups && c.randomInteractionGroup != "None" ).ToList();
+			var placed = blocks.ToDictionary( c => c, _ => 0 );
+
+			foreach ( var e in s.interactionObserver.Where( i => i.isAlwaysAdded && i.isTokenInteraction && i.dataName.Contains( "GRP" ) ) )
+			{
+				void Warn( string problem ) => warnings.Add( new ErrorCheckWarning(
+					L( $"Event \"{e.dataName}\"", new ErrorCheckNav( ErrorCheckTargetKind.Event, e.dataName ) ),
+					T( problem ) ) );
+
+				var users = blocks.Where( c => e.dataName.EndsWith( c.randomInteractionGroup, StringComparison.Ordinal ) ).ToList();
+				if ( users.Count == 0 )
+				{
+					Warn( " is always added, but no tile block uses its group." );
+					continue;
+				}
+				if ( !e.isReusable && users.Count > 1 )
+					Warn( $" is always added and its group is used by several tile blocks. It will go in \"{users[0].dataName}\"." );
+
+				foreach ( var chapter in e.isReusable ? users : users.Take( 1 ) )
+				{
+					placed[chapter]++;
+					if ( chapter.isDynamic )
+						Warn( $" is always added to \"{chapter.dataName}\", which is dynamic, so it may never be seen." );
+				}
+			}
+
+			foreach ( var (chapter, always) in placed.Where( p => p.Value > 0 ) )
+			{
+				void Warn( string problem ) => warnings.Add( new ErrorCheckWarning( ChapterOwner( chapter.dataName ), T( problem ) ) );
+
+				if ( always > chapter.randomInteractionGroupCount )
+					Warn( $" places all {always} of its always-added events, though it asks for {chapter.randomInteractionGroupCount}." );
+
+				var tiles = chapter.tileObserver.OfType<BaseTile>().ToList();
+				var free = tiles.Sum( t => t.tokenCount ) - tiles.Sum( t => t.tokenList.Count( k => k.tokenType != TokenType.Start ) );
+				if ( always > Math.Max( 0, free ) )
+					Warn( $" has {always} always-added events and {Math.Max( 0, free )} free token spaces, so tokens may share a space." );
+			}
+		}
 
 		void CheckTokenLimits( Scenario s, List<ErrorCheckWarning> warnings )
 		{

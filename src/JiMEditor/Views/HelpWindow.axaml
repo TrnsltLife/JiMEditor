@@ -30,6 +30,7 @@
 							<TextBlock Classes="subText" TextWrapping="Wrap" Text="3) At the end of the Event Name, use 'GRP#' to place it into an Interaction Group, where # uniquely identifies that group."/>
 							<TextBlock Classes="subText" TextWrapping="Wrap" Text="4) Use this same GRP# naming convention to add other Token Interactions you create into this group."/>
 							<TextBlock Classes="subText" TextWrapping="Wrap" Text="5) (optionally) click the checkbox [x] This grouped Event can be used more than once"/>
+							<TextBlock Classes="subText" TextWrapping="Wrap" Text="6) (optionally) click the checkbox [x] Always add this event; randomize the placement. The Block places it in every game, in a random space, and it counts toward the number of Events the Block asks for."/>
 							<TextBlock Margin="0,10,0,0" Classes="subText" TextWrapping="Wrap" Text="For example, two different Events named 'light fire GRP2' and 'orc squad GRP2' will put both of the Events into an Interaction Group with the name 'GRP2'. You can put as many Events into groups as you wish."/>
 							<TextBlock Margin="0,10,0,0" Classes="subText" TextWrapping="Wrap" FontStyle="Italic"
 							           Text="NOTE: The Token Interactions in the group don't have to be of the same type. They can be a combination of any of the Event types (Text, Enemies, Stat Tests, etc)."/>
