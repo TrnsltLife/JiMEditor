@@ -80,8 +80,64 @@ Rules:
 - Stacking tokens can exceed a tile's token spaces, which needs "ignore token limits". Stack only tokens
   that can never be visible together.
 
-**Quest giver to receiver.** Make the giver a persistent Text event whose `persistentText` repeats the
-task. When the task is done, a Replace event swaps it for the receiver on the same spot.
+### Pattern: fetch quest (ask, gather two or three things, return)
+
+One character asks, the players find things, and the same character takes them back.
+
+```
+giver (persistent Text) --triggerAfterName--> "sought"   reveals every item token at once
+item 1, 2, 3            --each its own------> "got 1", "got 2", "got 3"
+Conditional (all of them) ------------------> "gathered"
+Replace on "gathered": giver -> receiver on the same spot
+receiver                --triggerAfterName--> "quest done"
+```
+
+1. **Giver:** a token Text event with `isPersistent`. `persistentText` repeats the task and says to bring the
+   things back here. `triggerAfterName` fires `sought`.
+2. **Items:** one token event each, with `triggeredByName` `sought` on its token, so nothing lies about before
+   anyone has asked. One trigger reveals all of them. Use a Text event, or a retry StatTest (`successTrigger`
+   instead of `triggerAfterName`) where getting the thing should take effort. Each fires its own trigger, so
+   the order does not matter.
+3. **Conditional:** lists the item triggers, with `triggersRequiredCount` set to the number of items, and
+   fires `gathered`. Set the count explicitly; see that it survives a later edit in the editor.
+4. **Replace:** `triggerName` `gathered`, `eventToReplace` the giver, `replaceWithEvent` the receiver.
+5. **Receiver:** a token event with no token of its own on the map. A Text event tells the thanks and fires
+   `quest done`. An Item event can give a reward as well; if `quest done` must do two things, such as setting a
+   campaign trigger and counting toward a larger goal, have it fire a silent MultiEvent that fires both.
+
+`giver` must be persistent, or there is no token left for the Replace event to swap. To count several such
+quests toward a larger goal, have Conditionals watch their `quest done` triggers.
+
+### Pattern: hidden prize among several search choices
+
+A Dialog offers up to three places to search. The prize is in one of them, chosen at random each game. The
+others give something else, and so does the prize's place in a game where the prize is elsewhere, so one of
+those consolations is missed each time.
+
+```
+quest giver --triggerAfterName--> "hide prize"
+  three silent MultiEvents listen; only one runs:  fires "prize in N" + "search open"
+"search open" reveals the search token (the Dialog)
+Dialog choice N --> "searched N"
+  Branch N: has "prize in N" fired?   yes -> "prize located"   no -> "consolation N"
+"prize located" --> prize Text --> "prize in hand" --> Replace: quest giver -> receiver
+```
+
+1. **Hide once, at the start.** Three silent MultiEvents on the normal trigger `hide prize`, each firing
+   `prize in N` and `search open`. Keep `search open` separate from `hide prize`: a hidden token waiting on
+   `hide prize` would stop the random pick from running.
+2. **Dialog:** a token event. `c1Trigger` to `c3Trigger` fire `searched 1` to `searched 3`. Describe the
+   searching in `c1Text` to `c3Text`, without saying what turns up. Each choice works once, and the token goes
+   after the last.
+3. **One Branch per choice,** `branchTestEvent` false, `triggerTest` `prize in N`, with empty event text so it
+   is silent.
+4. **Consolations:** a Text event on `consolation N`. A consolation can also be a quest of its own: put its
+   token on the map with `triggeredByName` `consolation N` and no event is needed in between.
+5. **Turn-in:** the quest giver is persistent and becomes the receiver by Replace, as in the fetch quest.
+
+No Conditionals are needed, since each place is searched only once. Do not roll at each search instead (two
+events on `searched N`): the prize could then turn up nowhere. If every consolation must be available in every
+game, make `searched N` a multi-trigger that both gives consolation N and runs Branch N.
 
 ## 4. Tile blocks and tiles
 
